@@ -1,0 +1,128 @@
+name: CI
+
+# Compares a branch against its base and validates the change.
+#
+# This workflow only builds, tests and reports. It never creates, approves
+# or merges pull requests — opening and merging a PR stays a human decision.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only: the workflow must not be able to write to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history so the change summary can diff against the base branch.
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Show installed SDKs
+        shell: pwsh
+        run: dotnet --list-sdks
+
+      # The solution and test project are discovered rather than hard-coded,
+      # so this workflow keeps working when the project is renamed.
+      - name: Locate solution and test project
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Path . -Filter *.slnx -Recurse -Depth 1 |
+                 Select-Object -First 1
+          if (-not $sln) {
+            $sln = Get-ChildItem -Path . -Filter *.sln -Recurse -Depth 1 |
+                   Select-Object -First 1
+          }
+          if (-not $sln) { throw 'No solution file (*.slnx or *.sln) found.' }
+
+          $test = Get-ChildItem -Path . -Recurse -Filter *.Tests.csproj |
+                  Select-Object -First 1
+          if (-not $test) { throw 'No *.Tests.csproj project found.' }
+
+          "SOLUTION=$($sln.FullName)"       | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "TEST_PROJECT=$($test.FullName)"  | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+          Write-Output "Solution:     $($sln.FullName)"
+          Write-Output "Test project: $($test.FullName)"
+
+      - name: Restore
+        shell: pwsh
+        run: dotnet restore "$env:SOLUTION"
+
+      - name: Build
+        shell: pwsh
+        run: dotnet build "$env:SOLUTION" -c Release --no-restore
+
+      - name: Test
+        shell: pwsh
+        run: >
+          dotnet test "$env:TEST_PROJECT" -c Release --no-build
+          --logger "trx;LogFileName=results.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/**
+          if-no-files-found: ignore
+
+      # Human-readable list of what a pull request actually changes.
+      - name: Summarise changes against base
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $base = "origin/${{ github.base_ref }}"
+          $range = "$base...HEAD"
+
+          $status = git diff --name-status $range
+          $stat   = git diff --shortstat $range
+
+          $added   = ($status | Where-Object { $_ -match '^A' }).Count
+          $modified= ($status | Where-Object { $_ -match '^M' }).Count
+          $deleted = ($status | Where-Object { $_ -match '^D' }).Count
+          $renamed = ($status | Where-Object { $_ -match '^R' }).Count
+
+          "## Change summary vs ``$base``"            | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          ""                                          | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "| Added | Modified | Deleted | Renamed |"  | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "| --- | --- | --- | --- |"                 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "| $added | $modified | $deleted | $renamed |" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          ""                                          | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "``$stat``"                                 | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          ""                                          | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+          if ($status) {
+            "| Status | File |"                        | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "| --- | --- |"                            | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            $status | ForEach-Object {
+              $parts = $_ -split "`t", 2
+              "| ``$($parts[0])`` | ``$($parts[1])`` |" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
+          } else {
+            "_No file changes detected against the base branch._" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+
+          Write-Output $stat
