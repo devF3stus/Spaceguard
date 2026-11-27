@@ -1,63 +1,88 @@
-# Cold Turkey Removal Utility
+# SpaceGuard
 
-A safe, conservative Windows desktop tool that finds and completely removes **Cold Turkey Blocker** — including the parts the official uninstaller leaves behind.
+A Windows recovery and disk-space tool. SpaceGuard does two jobs:
 
-Cold Turkey installs session-0 background services, watchdog scheduled tasks that restart themselves, browser native-messaging hosts, and locked database files (`locked`, `data-app.db`). Standard uninstallation often fails or leaves orphaned services and locked blocklists behind. This tool detects every component, tears them down in the correct order, and verifies the result.
+1. **Recover space** — find and safely remove junk, caches, orphaned installers, stale package-manager stores, duplicate files and other space hogs.
+2. **Remove stubborn software** — starting with a deep, verified uninstall of **Cold Turkey Blocker**, including the persistence mechanisms its own uninstaller leaves behind.
+
+Both jobs share one safety model: nothing is deleted unless SpaceGuard can positively prove what it is.
+
+> **Project status:** SpaceGuard is being built in phases (see [Roadmap](#10-roadmap)). Today only the **Cold Turkey removal** feature is implemented and tested. The cleaning levels below are planned and not yet available — this README will be updated as each phase lands.
 
 ---
 
 ## Table of Contents
 
-1. [Quick Start](#1-quick-start)
-2. [Option A — Run the Prebuilt Executable](#2-option-a--run-the-prebuilt-executable)
-3. [Option B — Build From Source](#3-option-b--build-from-source)
-4. [How to Use It](#4-how-to-use-it)
-5. [Command Line Usage](#5-command-line-usage)
-6. [What It Removes](#6-what-it-removes)
-7. [Safety Model — Why It Won't Damage Your PC](#7-safety-model--why-it-wont-damage-your-pc)
-8. [Troubleshooting](#8-troubleshooting)
-9. [Testing](#9-testing)
-10. [Project Structure](#10-project-structure)
-11. [License](#11-license)
+1. [Current Capability](#1-current-capability)
+2. [Quick Start](#2-quick-start)
+3. [Option A — Run the Prebuilt Executable](#3-option-a--run-the-prebuilt-executable)
+4. [Option B — Build From Source](#4-option-b--build-from-source)
+5. [How to Use It Today](#5-how-to-use-it-today)
+6. [Command Line Usage](#6-command-line-usage)
+7. [What Cold Turkey Removal Removes](#7-what-cold-turkey-removal-removes)
+8. [Safety Model](#8-safety-model)
+9. [Continuous Integration](#9-continuous-integration)
+10. [Roadmap](#10-roadmap)
+11. [Testing](#11-testing)
+12. [Project Structure](#12-project-structure)
+13. [License](#13-license)
 
 ---
 
-## 1. Quick Start
+## 1. Current Capability
+
+| Feature | Status |
+| --- | --- |
+| Cold Turkey Blocker deep removal | ✅ Implemented, tested |
+| CLI (`--scan`, `--dry-run`, `--remove`) | ✅ Implemented, tested |
+| Audit logging | ✅ Implemented |
+| Verified-ownership safety model | ✅ Implemented, tested |
+| Medium cleaning (surface junk) | 🚧 Planned — Phase 3 |
+| Deep cleaning (hidden modules, caches) | 🚧 Planned — Phase 4 |
+| Three-way home screen | 🚧 Planned — Phase 5 |
+| Duplicate file grouping | 🚧 Planned — later phase |
+| Storage analysis | 🚧 Planned — later phase |
+
+**Note on names:** the project is being renamed to SpaceGuard in Phase 1. Until that lands, the solution, projects, namespaces and executable still use the original `ColdTurkeyRemovalUtility` names. Build outputs are therefore still called `ColdTurkeyRemovalUtility.UI.exe`.
+
+---
+
+## 2. Quick Start
 
 **Just want Cold Turkey gone? Do this:**
 
 ```powershell
 git clone <repository-url>
-cd ColdTurkeyRemovalUtility
+cd spaceguard
 powershell -ExecutionPolicy Bypass -File build\build.ps1
 .\build\release\ColdTurkeyRemovalUtility.UI.exe
 ```
 
 Then press **🔍 Scan for Cold Turkey**, review what it found, and press **🗑 Remove Cold Turkey**.
 
-Prefer not to build? Use [Option A](#2-option-a--run-the-prebuilt-executable).
+Prefer not to build? Use [Option A](#3-option-a--run-the-prebuilt-executable).
 
-> **Requirements:** Windows 10 or Windows 11 (64-bit). Nothing else — the published executable is self-contained.
+> **Requirements:** Windows 10 or Windows 11 (64-bit). Nothing else — the published executable is self-contained and bundles the .NET runtime.
 
 ---
 
-## 2. Option A — Run the Prebuilt Executable
+## 3. Option A — Run the Prebuilt Executable
 
-If a release build is attached to the GitHub release, download it and run it:
+If a release build is attached to a GitHub release, download it and run it:
 
-1. Download `ColdTurkeyRemovalUtility.exe` from the **Releases** page (the release asset is renamed from `ColdTurkeyRemovalUtility.UI.exe` for convenience).
+1. Download the executable from the **Releases** page.
 2. Right-click it → **Run as administrator** (or double-click and accept the UAC prompt).
 3. Press **🔍 Scan for Cold Turkey**.
 
-The executable bundles the .NET runtime, so **no .NET installation is required**.
+No .NET installation is required.
 
-> ⚠️ **Get SmartScreen out of the way.** Because the EXE is unsigned, Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway**. If Windows Defender flags it, that is a false positive on an unsigned binary — you can verify the source yourself by building from source with Option B.
+> ⚠️ **SmartScreen.** The EXE is unsigned, so Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway**. If Defender flags it, that is a false positive on an unsigned binary — you can verify the source by building it yourself with Option B.
 
-**No Cold Turkey installed?** The scan simply reports nothing and changes nothing. Scanning is completely read-only.
+**No Cold Turkey installed?** The scan reports nothing and changes nothing. Scanning is completely read-only.
 
 ---
 
-## 3. Option B — Build From Source
+## 4. Option B — Build From Source
 
 ### Prerequisites
 
@@ -84,17 +109,15 @@ The script:
 2. Compiles the solution in `Release`
 3. Publishes `build\release\ColdTurkeyRemovalUtility.UI.exe`
 
-> **Note:** the published executable is **self-contained** — it bundles the .NET 8 runtime, so people who run it do not need .NET installed. It is large (~155 MB) for that reason.
+> **Note:** the published executable is **self-contained** — it bundles the .NET 8 runtime, so people who run it do not need .NET installed. That is why it is large (~155 MB).
 
-Skip the test suite if you are iterating:
+Skip the test suite while iterating:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build\build.ps1 -SkipTests
 ```
 
 ### Manual commands
-
-If you prefer to run the steps yourself:
 
 ```powershell
 dotnet restore ColdTurkeyRemovalUtility.slnx
@@ -110,12 +133,12 @@ dotnet run --project src\ColdTurkeyRemovalUtility.UI -c Release
 
 ---
 
-## 4. How to Use It
+## 5. How to Use It Today
 
 ### GUI (default — no arguments)
 
 ```powershell
-.\ColdTurkeyRemovalUtility.UI.exe
+.\build\release\ColdTurkeyRemovalUtility.UI.exe
 ```
 
 The flow:
@@ -144,7 +167,7 @@ The flow:
 
 **Dry Run (Scan Only)** — tick this in the header to simulate the entire teardown without touching anything. Recommended before your first real run.
 
-**Administrator** — removal needs elevation to stop services, delete scheduled tasks, and clear `Program Files`. Scanning works fine without it. The header shows your current privilege level and offers **Relaunch as Admin**.
+**Administrator** — removal needs elevation to stop services, delete scheduled tasks, and clear `Program Files`. Scanning works without it. The header shows your privilege level and offers **Relaunch as Admin**.
 
 ### What you'll see in the log
 
@@ -154,7 +177,7 @@ Every action is written to:
 %LOCALAPPDATA%\ColdTurkeyRemovalUtility\ColdTurkeyRemoval.log
 ```
 
-Open it from the app via **Open Audit Log**, or from the CLI output. Example:
+Open it via **Open Audit Log**, or read it directly. Example:
 
 ```text
 [2026-09-17 09:35:30.141] [INFO] [AUDIT] Action: DisableService | Target: Power_a17007 | Result: Success
@@ -165,12 +188,12 @@ The log never records passwords, tokens, cookies, or unrelated personal files.
 
 ---
 
-## 5. Command Line Usage
+## 6. Command Line Usage
 
 | Argument | Description |
 | --- | --- |
-| *(none)* | Launch the WPF graphical interface (default) |
-| `--scan` | Scan and print all detected components to the terminal. **Read-only.** |
+| *(none)* | Launch the graphical interface (default) |
+| `--scan` | Scan and print all detected components. **Read-only.** |
 | `--dry-run` | Full detection + simulated teardown, **zero system changes** |
 | `--remove` | Perform live removal from the terminal |
 | `--no-elevate` | Skip the startup UAC prompt |
@@ -205,7 +228,7 @@ Unverified / Ignored Items:       0
 
 ---
 
-## 6. What It Removes
+## 7. What Cold Turkey Removal Removes
 
 | Category | Targets |
 | --- | --- |
@@ -222,7 +245,7 @@ Browser **profiles, bookmarks, history and other extensions are never touched** 
 
 ### Teardown order
 
-Cold Turkey's watchdog revives anything you kill out of order, so removal runs in strict phases:
+Cold Turkey's watchdog revives anything killed out of order, so removal runs in strict phases:
 
 ```mermaid
 flowchart TD
@@ -241,15 +264,15 @@ Step 9 immediately rescans: if a component resurrected itself, the tool logs whi
 
 ---
 
-## 7. Safety Model — Why It Won't Damage Your PC
+## 8. Safety Model
 
-The tool operates on a **Verified Ownership** model. Nothing is modified unless it is positively attributed to Cold Turkey with **High** confidence.
+The tool operates on a **Verified Ownership** model. Nothing is modified unless it is positively attributed with **High** confidence.
 
 ### The `Power` trap
 
-Cold Turkey creates randomly-named services such as `Power_a17007`. A naive uninstaller matching the word `Power` would destroy the critical built-in Windows **Power** service (`svchost.exe -k DcomLaunch -p`) and break your machine.
+Cold Turkey creates randomly-named services such as `Power_a17007`. A naive uninstaller matching the word `Power` would destroy the critical built-in Windows **Power** service (`svchost.exe -k DcomLaunch -p`) and break the machine.
 
-This tool protects system components with multi-factor validation:
+SpaceGuard protects system components with multi-factor validation:
 
 ```csharp
 string binaryExe = ExtractExecutableFromCommandLine(service.BinaryPath);
@@ -268,35 +291,73 @@ if (IsUnderProtectedSystemDirectory(binaryExe) ||
 
 - **High confidence only.** Medium/Low items are reported but never removed.
 - **Windows components are protected.** Anything under `C:\Windows` or `System32`, and anything running via `svchost.exe`, is rejected outright.
-- **No blind deletion.** Installation folders must contain **multiple** known Cold Turkey signature files before they qualify — a single stray file is not enough.
+- **No blind deletion.** Installation folders must contain **multiple** known signature files before they qualify — a single stray file is not enough.
 - **No UAC bypass, no Defender tampering.** The tool never disables security software or modifies Windows security policies.
 - **Dry run first.** Simulate the entire operation before committing.
 - **Full audit trail.** Every action is logged with target, result, and detail.
 
+These rules carry over to the cleaning features: every future deletion path must be attributable and reviewable before it can run.
+
 ---
 
-## 8. Troubleshooting
+## 9. Continuous Integration
 
-**"Access denied" or operations fail during removal**
-Run elevated. Right-click the EXE → **Run as administrator**, or use the **Relaunch as Admin** button in the header.
+The repository ships a single workflow: [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-**SmartScreen says "Windows protected your PC"**
-Unsigned binary. Click **More info → Run anyway**.
+It runs on every push to `main`, on every pull request targeting `main`, and on demand.
 
-**Scan finds nothing, but Cold Turkey still runs**
-Close Cold Turkey's own UI first, then re-scan. If a component still won't verify, it will be listed with **Medium/Low** confidence and a reason in the `Details` column — check the audit log for the attribution decision.
+**What it does:**
 
-**Something revived after removal**
-Check the audit log for a `WatchdogReappearance` entry — it records which process resurrected the component. Run `--dry-run` then `--remove` again.
+1. Restores, builds and tests the solution on `windows-latest`
+2. Uploads the `.trx` test results as an artifact
+3. On pull requests, **compares the branch against its base** and writes a change summary (added / modified / deleted / renamed counts plus a file-by-file table) to the workflow run summary
 
-**Tests fail after changing code**
-```powershell
-dotnet test tests\ColdTurkeyRemovalUtility.Tests\ColdTurkeyRemovalUtility.Tests.csproj -c Release
+**What it deliberately does not do:** it never creates, approves or merges a pull request. It has read-only repository permissions (`contents: read`). Opening a PR and deciding to merge stays entirely with you.
+
+The workflow discovers the solution and test project automatically, so it keeps working when the project is renamed.
+
+### Suggested contribution flow
+
+```text
+create branch ──► commit ──► open pull request
+                                  │
+                                  ▼
+                        CI builds + tests + summarises
+                                  │
+                     you review the summary and the code
+                                  │
+                                  ▼
+                        you merge (or ask for changes)
 ```
 
 ---
 
-## 9. Testing
+## 10. Roadmap
+
+Work is split into phases. Each phase is verified before the next begins.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| **0** | CI workflow, README rewrite, phase plan | ✅ Done |
+| **1** | Rename solution/projects/namespaces/exe to SpaceGuard; fix `build.ps1` self-contained switch | ⏳ Next |
+| **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ⏳ Planned |
+| **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ⏳ Planned |
+| **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, orphaned installers, `Windows.old` | ⏳ Planned |
+| **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ⏳ Planned |
+| **6** | Duplicate file grouping (photos and general files) | ⏳ Planned |
+| **7** | Storage analysis (largest folders and files) | ⏳ Planned |
+
+### Planned cleaning levels
+
+- **Medium cleaning** — safe, surface-level junk. Everything pre-selected is safe to delete.
+- **Deep cleaning** — everything Medium does, plus hidden developer artifacts (`node_modules`, pnpm/npm/yarn caches), orphaned uninstallers and old Windows installations. Shown with full paths so you can see exactly what is being removed.
+- **Cold Turkey removal** — the existing deep uninstall, kept as its own dedicated feature.
+
+All three share the same review step: results appear as pre-selected checkboxes grouped by category, and a dry-run mode remains available.
+
+---
+
+## 11. Testing
 
 14 xUnit tests cover the safety-critical logic:
 
@@ -313,15 +374,21 @@ Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14
 | **False-positive prevention** | The Windows `Power` service (`svchost.exe`), `AudioSrv`, system tasks, `System32` binaries, generic `Helper.exe`, and Defender's native host are all **rejected** |
 | **Attribution** | Randomized `Power_a17007` services, `CTServiceInstaller.exe` tasks, and verified CT processes are matched with **High** confidence |
 | **Phased ordering** | Tasks and persistence are queued for disabling *before* services and processes are stopped |
-| **Directory signatures** | A folder needs multiple known signature files before it qualifies as a Cold Turkey install |
+| **Directory signatures** | A folder needs multiple known signature files before it qualifies as an install |
 | **End-to-end detection** | The full detection pipeline discovers verified items through mocked system operations |
+
+> **Known issue:** the test suite uses a real `LoggerService`, so running tests appends synthetic entries to the production audit log. Harmless to behaviour, but it means the log can contain fabricated events. Planned to be fixed.
 
 ---
 
-## 10. Project Structure
+## 12. Project Structure
 
 ```text
-ColdTurkeyRemovalUtility/
+spaceguard/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml                           # build + test + PR change summary
 │
 ├── src/
 │   ├── ColdTurkeyRemovalUtility.Core/        # All logic — no UI dependencies
@@ -355,8 +422,10 @@ ColdTurkeyRemovalUtility/
 
 **Architecture:** `Core` contains every bit of detection and removal logic behind interfaces, so it is fully testable with `MockSystemOperations` — the test suite never touches your real system. `UI` is a thin MVVM shell over it.
 
+> Directory and file names in this tree will change in Phase 1 when the project is renamed to SpaceGuard.
+
 ---
 
-## 11. License
+## 13. License
 
 MIT — see [LICENSE](LICENSE).
