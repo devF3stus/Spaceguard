@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/ColdTurkeyRemovalUtility.Core/ColdTurkeyRemovalUtility.Core.csproj" />
-    <Project Path="src/ColdTurkeyRemovalUtility.UI/ColdTurkeyRemovalUtility.UI.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/ColdTurkeyRemovalUtility.Tests/ColdTurkeyRemovalUtility.Tests.csproj" />
-  </Folder>
-</Solution>

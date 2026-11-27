@@ -1,0 +1,24 @@
+using System.Windows;
+using SpaceGuard.Core.Engine;
+using SpaceGuard.Core.Services;
+using SpaceGuard.UI.ViewModels;
+
+namespace SpaceGuard.UI.Views;
+
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        var logger = new LoggerService();
+        var sysOps = new SystemOperations(logger);
+        var verifier = new SafetyVerifier(logger);
+        var detection = new DetectionEngine(sysOps, verifier, logger);
+        var removal = new RemovalEngine(sysOps, logger);
+        var verification = new VerificationEngine(sysOps, verifier, logger);
+
+        var viewModel = new MainViewModel(sysOps, verifier, detection, removal, verification, logger);
+        DataContext = viewModel;
+    }
+}

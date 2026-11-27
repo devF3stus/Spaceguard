@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SpaceGuard.Core/SpaceGuard.Core.csproj" />
+    <Project Path="src/SpaceGuard.UI/SpaceGuard.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SpaceGuard.Tests/SpaceGuard.Tests.csproj" />
+  </Folder>
+</Solution>

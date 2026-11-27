@@ -20,7 +20,7 @@ Write-Host ""
 # 1. Run Tests
 if (-not $SkipTests) {
     Write-Host "[1/3] Running Unit Test Suite..."
-    $testProject = Join-Path $rootDir "tests\ColdTurkeyRemovalUtility.Tests\ColdTurkeyRemovalUtility.Tests.csproj"
+    $testProject = Join-Path $rootDir "tests\SpaceGuard.Tests\SpaceGuard.Tests.csproj"
     dotnet test $testProject -c $Configuration --verbosity normal
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Unit tests failed! Build aborted."
@@ -34,7 +34,7 @@ if (-not $SkipTests) {
 
 # 2. Build Solution
 Write-Host "[2/3] Compiling Solution..."
-$slnPath = Join-Path $rootDir "ColdTurkeyRemovalUtility.slnx"
+$slnPath = Join-Path $rootDir "SpaceGuard.slnx"
 dotnet build $slnPath -c $Configuration
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Compilation failed! Build aborted."
@@ -45,7 +45,7 @@ Write-Host ""
 
 # 3. Publish Release Executable
 Write-Host "[3/3] Publishing Release Application..."
-$uiProject = Join-Path $rootDir "src\ColdTurkeyRemovalUtility.UI\ColdTurkeyRemovalUtility.UI.csproj"
+$uiProject = Join-Path $rootDir "src\SpaceGuard.UI\SpaceGuard.UI.csproj"
 
 if (Test-Path $outDir) {
     Remove-Item $outDir -Recurse -Force

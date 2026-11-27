@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using SpaceGuard.Core.Abstractions;
+using SpaceGuard.Core.Models;
+
+namespace SpaceGuard.Tests;
+
+public class MockSystemOperations : ISystemOperations
+{
+    public bool IsAdmin { get; set; } = true;
+    public string OSVersion { get; set; } = "Microsoft Windows 11 Pro 64-bit";
+
+    public List<ProcessInfo> Processes { get; set; } = new();
+    public List<ServiceInfo> Services { get; set; } = new();
+    public List<TaskInfo> Tasks { get; set; } = new();
+    public List<RegistryRunEntry> RunEntries { get; set; } = new();
+    public List<NativeHostEntry> NativeHosts { get; set; } = new();
+    public List<ExtensionInfo> Extensions { get; set; } = new();
+    public Dictionary<string, List<string>> DirectoriesWithFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public List<string> Shortcuts { get; set; } = new();
+
+    public List<string> TerminatedPids { get; } = new();
+    public List<string> DisabledServices { get; } = new();
+    public List<string> StoppedServices { get; } = new();
+    public List<string> DeletedServices { get; } = new();
+    public List<string> DisabledTasks { get; } = new();
+    public List<string> DeletedTasks { get; } = new();
+    public List<string> DeletedDirectories { get; } = new();
+    public List<string> DeletedRunKeys { get; } = new();
+    public List<string> DeletedNativeHosts { get; } = new();
+    public List<string> DeletedExtensions { get; } = new();
+
+    public bool IsRunningAsAdministrator() => IsAdmin;
+    public string GetOSVersionInfo() => OSVersion;
+
+    public IReadOnlyList<ProcessInfo> GetRunningProcesses() => Processes;
+    public bool TerminateProcess(int pid, int timeoutMs = 5000)
+    {
+        TerminatedPids.Add(pid.ToString());
+        Processes.RemoveAll(p => p.Pid == pid);
+        return true;
+    }
+
+    public IReadOnlyList<ServiceInfo> GetServices() => Services;
+    public bool DisableService(string serviceName)
+    {
+        DisabledServices.Add(serviceName);
+        var s = Services.FirstOrDefault(x => x.ServiceName == serviceName);
+        if (s != null) s.StartupType = "Disabled";
+        return true;
+    }
+    public bool StopService(string serviceName, int timeoutMs = 10000)
+    {
+        StoppedServices.Add(serviceName);
+        var s = Services.FirstOrDefault(x => x.ServiceName == serviceName);
+        if (s != null) s.CurrentState = "Stopped";
+        return true;
+    }
+    public bool DeleteService(string serviceName)
+    {
+        DeletedServices.Add(serviceName);
+        Services.RemoveAll(x => x.ServiceName == serviceName);
+        return true;
+    }
+
+    public IReadOnlyList<TaskInfo> GetScheduledTasks() => Tasks;
+    public bool DisableScheduledTask(string taskPath, string taskName)
+    {
+        DisabledTasks.Add(taskPath);
+        var t = Tasks.FirstOrDefault(x => x.TaskPath == taskPath);
+        if (t != null) t.CurrentState = "Disabled";
+        return true;
+    }
+    public bool DeleteScheduledTask(string taskPath, string taskName)
+    {
+        DeletedTasks.Add(taskPath);
+        Tasks.RemoveAll(x => x.TaskPath == taskPath);
+        return true;
+    }
+
+    public IReadOnlyList<RegistryRunEntry> GetRunRegistryEntries() => RunEntries;
+    public bool DeleteRunRegistryEntry(bool isLocalMachine, string valueName)
+    {
+        DeletedRunKeys.Add(valueName);
+        RunEntries.RemoveAll(r => r.ValueName == valueName);
+        return true;
+    }
+
+    public IReadOnlyList<NativeHostEntry> GetNativeMessagingHosts() => NativeHosts;
+    public bool DeleteNativeMessagingHost(string browser, bool isLocalMachine, string hostName)
+    {
+        DeletedNativeHosts.Add($"{browser}:{hostName}");
+        NativeHosts.RemoveAll(h => h.Browser == browser && h.HostName == hostName);
+        return true;
+    }
+
+    public IReadOnlyList<ExtensionInfo> GetBrowserExtensions() => Extensions;
+    public bool RemoveBrowserExtension(string browser, string profilePath, string extensionId)
+    {
+        DeletedExtensions.Add($"{browser}:{extensionId}");
+        Extensions.RemoveAll(e => e.Browser == browser && e.ExtensionId == extensionId);
+        return true;
+    }
+
+    public bool DirectoryExists(string path) => DirectoriesWithFiles.ContainsKey(path);
+    public bool FileExists(string path) => DirectoriesWithFiles.Values.Any(fList => fList.Contains(path));
+    public IReadOnlyList<string> GetDirectoryFiles(string path)
+    {
+        if (DirectoriesWithFiles.TryGetValue(path, out var list))
+            return list;
+        return Array.Empty<string>();
+    }
+
+    public bool DeleteDirectorySafely(string path)
+    {
+        DeletedDirectories.Add(path);
+        DirectoriesWithFiles.Remove(path);
+        return true;
+    }
+
+    public bool DeleteFileSafely(string path) => true;
+    public IReadOnlyList<string> GetStartMenuShortcuts() => Shortcuts;
+    public bool DeleteStartMenuShortcut(string path)
+    {
+        Shortcuts.Remove(path);
+        return true;
+    }
+
+    public bool RunUninstaller(string uninstallerPath, string arguments, int timeoutMs = 30000) => true;
+}
