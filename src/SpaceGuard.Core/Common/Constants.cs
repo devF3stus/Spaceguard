@@ -5,8 +5,8 @@ namespace SpaceGuard.Core.Common;
 
 public static class Constants
 {
-    public const string AppName = "Cold Turkey Removal Utility";
-    public const string LogFileName = "ColdTurkeyRemoval.log";
+    public const string AppName = "SpaceGuard";
+    public const string LogFileName = "SpaceGuard.log";
     public const string LogFolder = "SpaceGuard";
 
     public static readonly string[] KnownBinaryNames = new[]

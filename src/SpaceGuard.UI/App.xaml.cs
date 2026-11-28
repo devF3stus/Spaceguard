@@ -38,7 +38,7 @@ public partial class App : Application
 
             Console.WriteLine();
             Console.WriteLine("===============================================================================");
-            Console.WriteLine("                  Cold Turkey Blocker Removal Utility (CLI)                    ");
+            Console.WriteLine("                               SpaceGuard (CLI)                                ");
             Console.WriteLine("===============================================================================");
 
             if (e.Args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) || a.Equals("-h", StringComparison.OrdinalIgnoreCase)))
@@ -164,7 +164,7 @@ public partial class App : Application
         if (!skipElevationPrompt && !ElevationHelper.IsAdministrator())
         {
             var result = MessageBox.Show(
-                "Cold Turkey Removal Utility requires Administrator privileges to:\n\n" +
+                "SpaceGuard requires Administrator privileges to:\n\n" +
                 " • Inspect and stop background Windows services\n" +
                 " • Disable and remove scheduled tasks\n" +
                 " • Terminate watchdog processes\n" +
@@ -188,7 +188,7 @@ public partial class App : Application
     private void PrintHelp()
     {
         Console.WriteLine("Usage:");
-        Console.WriteLine("  SpaceGuard.UI.exe [options]");
+        Console.WriteLine("  SpaceGuard.exe [options]");
         Console.WriteLine();
         Console.WriteLine("Options:");
         Console.WriteLine("  (no arguments)    Launch full WPF Graphical User Interface (Default)");

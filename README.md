@@ -43,7 +43,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Duplicate file grouping | 🚧 Planned — later phase |
 | Storage analysis | 🚧 Planned — later phase |
 
-**Note on names:** the project is being renamed to SpaceGuard in Phase 1. Until that lands, the solution, projects, namespaces and executable still use the original `ColdTurkeyRemovalUtility` names. Build outputs are therefore still called `ColdTurkeyRemovalUtility.UI.exe`.
+**Naming:** as of Phase 1 the solution, projects, namespaces and executable are all named `SpaceGuard`. The built executable is `SpaceGuard.exe`.
 
 ---
 
@@ -55,7 +55,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 git clone <repository-url>
 cd spaceguard
 powershell -ExecutionPolicy Bypass -File build\build.ps1
-.\build\release\ColdTurkeyRemovalUtility.UI.exe
+.\build\release\SpaceGuard.exe
 ```
 
 Then press **🔍 Scan for Cold Turkey**, review what it found, and press **🗑 Remove Cold Turkey**.
@@ -107,7 +107,7 @@ The script:
 
 1. Runs all 14 unit tests (aborts if any fail)
 2. Compiles the solution in `Release`
-3. Publishes `build\release\ColdTurkeyRemovalUtility.UI.exe`
+3. Publishes `build\release\SpaceGuard.exe`
 
 > **Note:** the published executable is **self-contained** — it bundles the .NET 8 runtime, so people who run it do not need .NET installed. That is why it is large (~155 MB).
 
@@ -120,15 +120,15 @@ powershell -ExecutionPolicy Bypass -File build\build.ps1 -SkipTests
 ### Manual commands
 
 ```powershell
-dotnet restore ColdTurkeyRemovalUtility.slnx
-dotnet build ColdTurkeyRemovalUtility.slnx -c Release
-dotnet test tests\ColdTurkeyRemovalUtility.Tests\ColdTurkeyRemovalUtility.Tests.csproj -c Release
+dotnet restore SpaceGuard.slnx
+dotnet build SpaceGuard.slnx -c Release
+dotnet test tests\SpaceGuard.Tests\SpaceGuard.Tests.csproj -c Release
 ```
 
 ### Run without publishing
 
 ```powershell
-dotnet run --project src\ColdTurkeyRemovalUtility.UI -c Release
+dotnet run --project src\SpaceGuard.UI -c Release
 ```
 
 ---
@@ -138,7 +138,7 @@ dotnet run --project src\ColdTurkeyRemovalUtility.UI -c Release
 ### GUI (default — no arguments)
 
 ```powershell
-.\build\release\ColdTurkeyRemovalUtility.UI.exe
+.\build\release\SpaceGuard.exe
 ```
 
 The flow:
@@ -174,7 +174,7 @@ The flow:
 Every action is written to:
 
 ```text
-%LOCALAPPDATA%\ColdTurkeyRemovalUtility\ColdTurkeyRemoval.log
+%LOCALAPPDATA%\SpaceGuard\SpaceGuard.log
 ```
 
 Open it via **Open Audit Log**, or read it directly. Example:
@@ -201,13 +201,13 @@ The log never records passwords, tokens, cookies, or unrelated personal files.
 
 ```powershell
 # What's on this machine? (read-only, safe to run any time)
-.\ColdTurkeyRemovalUtility.UI.exe --scan
+.\SpaceGuard.exe --scan
 
 # What would removal do? (still makes no changes)
-.\ColdTurkeyRemovalUtility.UI.exe --dry-run
+.\SpaceGuard.exe --dry-run
 
 # Actually remove it (prompts for elevation)
-.\ColdTurkeyRemovalUtility.UI.exe --remove
+.\SpaceGuard.exe --remove
 ```
 
 Example `--scan` output:
@@ -339,8 +339,8 @@ Work is split into phases. Each phase is verified before the next begins.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | **0** | CI workflow, README rewrite, phase plan | ✅ Done |
-| **1** | Rename solution/projects/namespaces/exe to SpaceGuard; fix `build.ps1` self-contained switch | ⏳ Next |
-| **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ⏳ Planned |
+| **1** | Rename solution/projects/namespaces/exe to SpaceGuard; fix `build.ps1` self-contained switch | ✅ Done |
+| **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ⏳ Next |
 | **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ⏳ Planned |
 | **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, orphaned installers, `Windows.old` | ⏳ Planned |
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ⏳ Planned |
@@ -362,7 +362,7 @@ All three share the same review step: results appear as pre-selected checkboxes 
 14 xUnit tests cover the safety-critical logic:
 
 ```powershell
-dotnet test tests\ColdTurkeyRemovalUtility.Tests\ColdTurkeyRemovalUtility.Tests.csproj -c Release
+dotnet test tests\SpaceGuard.Tests\SpaceGuard.Tests.csproj -c Release
 ```
 
 ```text
@@ -391,7 +391,7 @@ spaceguard/
 │       └── ci.yml                           # build + test + PR change summary
 │
 ├── src/
-│   ├── ColdTurkeyRemovalUtility.Core/        # All logic — no UI dependencies
+│   ├── SpaceGuard.Core/                     # All logic — no UI dependencies
 │   │   ├── Abstractions/                     # Interfaces (ISystemOperations, ISafetyVerifier, …)
 │   │   ├── Common/                          # Constants (signatures), NativeMethods (Win32 P/Invoke)
 │   │   ├── Engine/
@@ -402,7 +402,7 @@ spaceguard/
 │   │   ├── Models/                          # DetectionResult, RemovalPlan, VerifiedComponent, …
 │   │   └── Services/                        # SystemOperations (Win32), LoggerService
 │   │
-│   └── ColdTurkeyRemovalUtility.UI/          # WPF presentation layer
+│   └── SpaceGuard.UI/                       # WPF presentation layer
 │       ├── ViewModels/                      # MVVM: MainViewModel, ComponentViewModel
 │       ├── Views/                           # MainWindow (all screens)
 │       ├── Helpers/                         # ElevationHelper (UAC relaunch)
@@ -410,19 +410,19 @@ spaceguard/
 │       └── App.xaml.cs                      # GUI + CLI entry point
 │
 ├── tests/
-│   └── ColdTurkeyRemovalUtility.Tests/      # 14 xUnit tests + MockSystemOperations
+│   └── SpaceGuard.Tests/                    # 14 xUnit tests + MockSystemOperations
 │
 ├── build/
 │   └── build.ps1                            # test → build → publish single-file EXE
 │
-├── ColdTurkeyRemovalUtility.slnx            # Solution
+├── SpaceGuard.slnx                           # Solution
 ├── LICENSE                                  # MIT
 └── README.md
 ```
 
 **Architecture:** `Core` contains every bit of detection and removal logic behind interfaces, so it is fully testable with `MockSystemOperations` — the test suite never touches your real system. `UI` is a thin MVVM shell over it.
 
-> Directory and file names in this tree will change in Phase 1 when the project is renamed to SpaceGuard.
+> Directory and file names in this tree match the Phase 1 rename to SpaceGuard.
 
 ---
 

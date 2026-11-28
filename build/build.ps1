@@ -1,6 +1,6 @@
 param(
     [string]$Configuration = "Release",
-    [switch]$SelfContained,
+    [switch]$FrameworkDependent,
     [switch]$SkipTests
 )
 
@@ -11,7 +11,7 @@ $rootDir = (Resolve-Path (Join-Path $scriptDir "..")).Path
 $outDir = Join-Path $scriptDir "release"
 
 Write-Host "================================================================="
-Write-Host "      Building Cold Turkey Removal Utility ($Configuration)      "
+Write-Host "      Building SpaceGuard ($Configuration)      "
 Write-Host "================================================================="
 Write-Host "Project Root: $rootDir"
 Write-Host "Output Dir:   $outDir"
@@ -61,10 +61,13 @@ $publishArgs = @(
     "-o", $outDir
 )
 
-if ($SelfContained) {
-    $publishArgs += @("--self-contained", "true")
+# Note: this SDK ignores "--self-contained" on the command line, so the
+# property must be set explicitly. Self-contained is the default because the
+# published EXE is meant to run on machines without .NET installed.
+if ($FrameworkDependent) {
+    $publishArgs += "-p:SelfContained=false"
 } else {
-    $publishArgs += @("--self-contained", "false")
+    $publishArgs += "-p:SelfContained=true"
 }
 
 dotnet $publishArgs

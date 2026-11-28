@@ -45,7 +45,7 @@ public class LoggerService : ILoggerService
             {
                 if (!File.Exists(_logFilePath))
                 {
-                    File.AppendAllText(_logFilePath, $"=== Cold Turkey Removal Utility Log Session Started: {DateTime.Now:yyyy-MM-dd HH:mm:ss} ==={Environment.NewLine}");
+                    File.AppendAllText(_logFilePath, $"=== SpaceGuard Log Session Started: {DateTime.Now:yyyy-MM-dd HH:mm:ss} ==={Environment.NewLine}");
                 }
             }
         }
