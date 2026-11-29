@@ -52,6 +52,7 @@ public class MainViewModel : ViewModelBase
 
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
     public ObservableCollection<ComponentViewModel> EligibleComponents { get; } = new();
+    public ObservableCollection<ComponentGroupViewModel> EligibleComponentGroups { get; } = new();
     public ObservableCollection<string> LiveLogs { get; } = new();
     public ObservableCollection<CleanupCategoryViewModel> CleanupCategories { get; } = new();
 
@@ -132,12 +133,14 @@ public class MainViewModel : ViewModelBase
     public System.Collections.Generic.IReadOnlyList<ISpaceGuardFeature> AvailableFeatures => _featureRegistry.Features;
 
     public bool HasEligibleItems => DetectionResult != null && DetectionResult.TotalEligibleItems > 0;
+    public bool HasSelectedEligibleItems => EligibleComponents.Any(component => component.IsSelected);
     public int EligibleCount => DetectionResult?.TotalEligibleItems ?? 0;
     public int UnverifiedCount => DetectionResult?.TotalUnverifiedItems ?? 0;
     public string CleanupSummary { get; private set; } = "No cleanup scan yet.";
     public string SelectedCleanupSummary { get; private set; } = "0 selected";
     public string CleanupActionTitle { get; private set; } = "Checking supported cleanup locations...";
     public string CleanupReviewTitle { get; private set; } = "Review temporary files and caches";
+    public string EligibleSelectionSummary { get; private set; } = "0 verified items selected";
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -181,7 +184,7 @@ public class MainViewModel : ViewModelBase
         ScanCommand = new RelayCommand(async () => await StartScanAsync());
         ShowConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Confirmation, () => HasEligibleItems);
         CancelConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Results);
-        ExecuteRemovalCommand = new RelayCommand(async () => await StartRemovalAsync());
+        ExecuteRemovalCommand = new RelayCommand(async () => await StartRemovalAsync(), () => HasSelectedEligibleItems);
         ToggleDetailsCommand = new RelayCommand(() => ShowDetails = !ShowDetails);
         OpenLogCommand = new RelayCommand(OpenLogFile);
         RelaunchAsAdminCommand = new RelayCommand(RelaunchAsAdmin);
@@ -330,6 +333,7 @@ public class MainViewModel : ViewModelBase
         StatusText = "Scanning PC for Cold Turkey Blocker components...";
         Components.Clear();
         EligibleComponents.Clear();
+        EligibleComponentGroups.Clear();
 
         var progress = new Progress<string>(msg => StatusText = msg);
 
@@ -345,9 +349,23 @@ public class MainViewModel : ViewModelBase
                 if (vm.IsEligibleForRemoval)
                 {
                     EligibleComponents.Add(vm);
+                    vm.PropertyChanged += (_, args) =>
+                    {
+                        if (args.PropertyName == nameof(ComponentViewModel.IsSelected))
+                            UpdateEligibleSelectionSummary();
+                    };
+
+                    var group = EligibleComponentGroups.FirstOrDefault(candidate => candidate.Name == vm.TypeDisplayName);
+                    if (group == null)
+                    {
+                        group = new ComponentGroupViewModel(vm.TypeDisplayName);
+                        EligibleComponentGroups.Add(group);
+                    }
+                    group.Items.Add(vm);
                 }
             }
 
+            UpdateEligibleSelectionSummary();
             _currentPlan = SelectedFeature.CreatePlan(result);
             CurrentView = AppViewState.Results;
             StatusText = HasEligibleItems
@@ -364,7 +382,17 @@ public class MainViewModel : ViewModelBase
 
     public async Task StartRemovalAsync()
     {
-        if (_currentPlan == null) return;
+        if (DetectionResult == null) return;
+        var selectedComponents = EligibleComponents.Where(component => component.IsSelected).Select(component => component.Model).ToList();
+        if (selectedComponents.Count == 0) return;
+        var selectedResult = new DetectionResult
+        {
+            PrimaryInstallationDirectory = DetectionResult.PrimaryInstallationDirectory,
+            InstallationDirectories = DetectionResult.InstallationDirectories,
+            Components = selectedComponents
+        };
+        _currentPlan = SelectedFeature.CreatePlan(selectedResult);
+        if (_currentPlan.TotalSteps == 0) return;
 
         CurrentView = AppViewState.Executing;
         CurrentPhaseDescription = IsDryRun ? "Simulating Removal (Dry Run)..." : "Performing Removal...";
@@ -398,6 +426,15 @@ public class MainViewModel : ViewModelBase
             StatusText = $"Removal error: {ex.Message}";
             CurrentView = AppViewState.Finished;
         }
+    }
+
+    private void UpdateEligibleSelectionSummary()
+    {
+        int selected = EligibleComponents.Count(component => component.IsSelected);
+        EligibleSelectionSummary = $"{selected:N0} of {EligibleComponents.Count:N0} verified items selected";
+        OnPropertyChanged(nameof(EligibleSelectionSummary));
+        OnPropertyChanged(nameof(HasSelectedEligibleItems));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
 
     private void OpenLogFile()

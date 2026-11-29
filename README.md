@@ -40,7 +40,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | CLI (`--scan`, `--dry-run`, `--remove`) | ✅ Implemented, tested |
 | Audit logging | ✅ Implemented |
 | Verified-ownership safety model | ✅ Implemented, tested |
-| Three-way home screen | 🚧 Planned — Phase 5 |
+| Three-way home screen with category-based review | ✅ Implemented |
 | Duplicate file grouping | 🚧 Planned — later phase |
 | Storage analysis | 🚧 Planned — later phase |
 
@@ -142,11 +142,11 @@ dotnet run --project src\SpaceGuard.UI -c Release
 .\build\release\SpaceGuard.exe
 ```
 
-The home screen offers three scans:
+The home screen offers three separate modes:
 
-- **Scan temporary files and caches** — review known cleanup locations grouped by category, inspect their paths and estimated sizes, adjust checkboxes, then clean or run a dry run.
-- **Deep cleanup scan** — scan medium targets plus common project folders for `node_modules`, default package-manager caches, old installers in Downloads, and `Windows.old`.
-- **Scan for Cold Turkey** — inspect verified components, review confidence badges, and follow the removal confirmation flow.
+- **Medium** — review known temporary/cache locations grouped by category, inspect paths and estimated sizes, adjust checkboxes, then clean or run a dry run.
+- **Deep** — scan Medium targets plus common project folders for `node_modules`, package-manager caches, old installers in Downloads, and `Windows.old`.
+- **Cold Turkey Blocker** — inspect verified components and choose high-confidence items by category before removal.
 
 The Cold Turkey flow:
 
@@ -358,7 +358,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ✅ Done |
 | **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ✅ Done |
 | **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, old installers, `Windows.old` | ✅ Done |
-| **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ⏳ Planned |
+| **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ✅ Done |
 | **6** | Duplicate file grouping (photos and general files) | ⏳ Planned |
 | **7** | Storage analysis (largest folders and files) | ⏳ Planned |
 
@@ -368,7 +368,7 @@ Work is split into phases. Each phase is verified before the next begins.
 - **Deep cleaning** — everything Medium does, plus dependency folders, common package-manager caches, old installers and `Windows.old`. Full paths and review notices are shown; risky locations are unchecked by default.
 - **Cold Turkey removal** — the existing deep uninstall, kept as its own dedicated feature.
 
-All three share the same review step: results appear as pre-selected checkboxes grouped by category, and a dry-run mode remains available.
+All three modes provide a review step with pre-selected checkboxes grouped by category. Cold Turkey checkboxes include only high-confidence components; Medium and Deep results show full paths and sizes. Dry run remains available for each mode.
 
 ---
 
@@ -422,7 +422,7 @@ spaceguard/
 │   │   └── Services/                        # SystemOperations (Win32), LoggerService
 │   │
 │   └── SpaceGuard.UI/                       # WPF presentation layer
-│       ├── ViewModels/                      # MVVM: MainViewModel, ComponentViewModel, cleanup review
+│       ├── ViewModels/                      # MVVM: MainViewModel, grouped component review, cleanup review
 │       ├── Views/                           # MainWindow (all screens)
 │       ├── Helpers/                         # ElevationHelper (UAC relaunch)
 │       ├── Converters/                      # Confidence/status → colour

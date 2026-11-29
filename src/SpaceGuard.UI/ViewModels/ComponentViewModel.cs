@@ -6,10 +6,12 @@ namespace SpaceGuard.UI.ViewModels;
 public class ComponentViewModel : ViewModelBase
 {
     private readonly VerifiedComponent _model;
+    private bool _isSelected;
 
     public ComponentViewModel(VerifiedComponent model)
     {
         _model = model;
+        _isSelected = model.IsEligibleForRemoval;
     }
 
     public VerifiedComponent Model => _model;
@@ -22,6 +24,11 @@ public class ComponentViewModel : ViewModelBase
     public IReadOnlyList<string> Evidence => _model.Evidence;
     public ConfidenceLevel Confidence => _model.Confidence;
     public bool IsEligibleForRemoval => _model.IsEligibleForRemoval;
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
 
     public ComponentStatus Status
     {

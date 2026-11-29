@@ -152,30 +152,63 @@
                     </Style>
                 </Grid.Style>
 
-                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="640">
-                    <Border Style="{StaticResource CardStyle}" Padding="32">
-                        <StackPanel>
-                            <TextBlock Text="SpaceGuard for Windows" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,0,0,12" HorizontalAlignment="Center" />
-                            <TextBlock Text="Review temporary files and browser caches, or run a verified deep removal of Cold Turkey Blocker components."
-                                       TextWrapping="Wrap" FontSize="14" Foreground="#8B949E" LineHeight="20" TextAlignment="Center" Margin="0,0,0,24" />
-
-                            <!-- Safety Guarantee Callout -->
-                            <Border Background="#1C2128" BorderBrush="#388BFD" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,24">
-                                <StackPanel>
-                                    <TextBlock Text="🔒 Strict Verified Ownership Safety Guarantee" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,6" />
-                                    <TextBlock Text="• Only components positively verified to belong to Cold Turkey with HIGH confidence will be touched." FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" Margin="0,0,0,3" />
-                                    <TextBlock Text="• Windows system services (such as Windows Power svchost), system tasks, and Defender settings will NEVER be modified." FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" Margin="0,0,0,3" />
-                                    <TextBlock Text="• A complete audit log will be written to your LocalAppData." FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-
-                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="🧹 Scan temporary files and caches" Command="{Binding StartCleanupScanCommand}" HorizontalAlignment="Center" MinWidth="280" Margin="0,0,0,10" />
-                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="🔎 Deep cleanup scan" Command="{Binding StartDeepCleanupScanCommand}" HorizontalAlignment="Center" MinWidth="240" Margin="0,0,0,10" />
-                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="🔍 Scan for Cold Turkey" Command="{Binding ScanCommand}" HorizontalAlignment="Center" MinWidth="220" Margin="0,0,0,12" />
-                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" HorizontalAlignment="Center" MinWidth="160" />
-                        </StackPanel>
+                <Grid MaxWidth="1100" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.Row="0" Margin="0,0,0,18">
+                        <TextBlock Text="Choose a SpaceGuard scan" FontSize="26" FontWeight="Bold" Foreground="#F0F6FC" HorizontalAlignment="Center" />
+                        <TextBlock Text="Each scan shows what it found before you choose what to remove." FontSize="14" Foreground="#8B949E" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                    </StackPanel>
+                    <Grid Grid.Row="1" Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0,0,8,0" Padding="18">
+                            <StackPanel>
+                                <TextBlock Text="01 · MEDIUM" FontSize="11" FontWeight="Bold" Foreground="#3FB950" />
+                                <TextBlock Text="Temporary files" FontSize="19" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,6,0,8" />
+                                <TextBlock Text="Review user temp files, browser caches, thumbnails and Windows cleanup locations." TextWrapping="Wrap" Foreground="#8B949E" FontSize="12" MinHeight="48" />
+                                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Scan medium cleanup" Command="{Binding StartCleanupScanCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Style="{StaticResource CardStyle}" Margin="4,0" Padding="18">
+                            <StackPanel>
+                                <TextBlock Text="02 · DEEP" FontSize="11" FontWeight="Bold" Foreground="#D29922" />
+                                <TextBlock Text="Developer cleanup" FontSize="19" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,6,0,8" />
+                                <TextBlock Text="Review package caches, project dependencies, older installers and Windows.old. Higher risk items start unchecked." TextWrapping="Wrap" Foreground="#8B949E" FontSize="12" MinHeight="48" />
+                                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Scan deep cleanup" Command="{Binding StartDeepCleanupScanCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CardStyle}" Margin="8,0,0,0" Padding="18">
+                            <StackPanel>
+                                <TextBlock Text="03 · UNINSTALL" FontSize="11" FontWeight="Bold" Foreground="#F85149" />
+                                <TextBlock Text="Cold Turkey Blocker" FontSize="19" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,6,0,8" />
+                                <TextBlock Text="Find verified services, tasks, files and browser components for a reviewed deep removal." TextWrapping="Wrap" Foreground="#8B949E" FontSize="12" MinHeight="48" />
+                                <Button Style="{StaticResource DangerButtonStyle}" Content="Scan Cold Turkey" Command="{Binding ScanCommand}" HorizontalAlignment="Stretch" Margin="0,14,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Border Grid.Row="2" Background="#1C2128" BorderBrush="#388BFD" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="🔒" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="Review first. Clean deliberately." FontWeight="Bold" Foreground="#58A6FF" />
+                                <TextBlock Text="Cleanup files are permanently deleted. Risky locations require explicit selection; the Recycle Bin is opt-in. Cold Turkey removal only acts on high-confidence matches. Dry run is available in the header." FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
-                </StackPanel>
+                    <Button Grid.Row="3" Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" HorizontalAlignment="Center" MinWidth="160" />
+                </Grid>
             </Grid>
 
             <!-- 2. SCANNING VIEW -->
@@ -359,28 +392,33 @@
 
                         <StackPanel Grid.Row="0" Margin="0,0,0,16">
                             <TextBlock Text="⚠ Confirm Cold Turkey Blocker Removal" FontSize="20" FontWeight="Bold" Foreground="#F85149" Margin="0,0,0,8" />
-                            <TextBlock Text="The following verified Cold Turkey components will be disabled, stopped, and removed:" FontSize="13" Foreground="#C9D1D9" />
+                            <TextBlock Text="Select the high-confidence components to include. Review each category and path before continuing." FontSize="13" Foreground="#C9D1D9" />
+                            <TextBlock Text="{Binding EligibleSelectionSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#58A6FF" Margin="0,6,0,0" />
                         </StackPanel>
 
                         <!-- Scrollable list of items to remove -->
                         <Border Grid.Row="1" Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="4" Padding="8">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding EligibleComponents}">
+                                <ItemsControl ItemsSource="{Binding EligibleComponentGroups}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Margin="0,4">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="•" Foreground="#F85149" FontWeight="Bold" Margin="0,0,8,0" />
-                                                <TextBlock Grid.Column="1" Foreground="#E6EDF3" FontSize="12">
-                                                    <Run Text="[" FontWeight="Bold" Foreground="#8B949E" /><Run Text="{Binding TypeDisplayName}" FontWeight="Bold" Foreground="#8B949E" /><Run Text="]" FontWeight="Bold" Foreground="#8B949E" />
-                                                    <Run Text="{Binding Name}" FontWeight="SemiBold" />
-                                                    <Run Text="—" Foreground="#8B949E" />
-                                                    <Run Text="{Binding Path}" Foreground="#58A6FF" />
-                                                </TextBlock>
-                                            </Grid>
+                                            <Border BorderBrush="#30363D" BorderThickness="1" CornerRadius="5" Margin="0,0,0,8" Padding="8">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#F85149" Margin="0,0,0,4" />
+                                                    <ItemsControl ItemsSource="{Binding Items}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="0,3" Foreground="#E6EDF3">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding Path}" Foreground="#58A6FF" FontSize="11" TextWrapping="Wrap" />
+                                                                    </StackPanel>
+                                                                </CheckBox>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -398,7 +436,7 @@
                             </Grid.ColumnDefinitions>
 
                             <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Cancel" Command="{Binding CancelConfirmationCommand}" Margin="0,0,12,0" MinWidth="110" />
-                            <Button Grid.Column="2" Style="{StaticResource DangerButtonStyle}" Content="Confirm &amp; Remove Cold Turkey" Command="{Binding ExecuteRemovalCommand}" MinWidth="200" />
+                            <Button Grid.Column="2" Style="{StaticResource DangerButtonStyle}" Content="Confirm &amp; Remove Selected" Command="{Binding ExecuteRemovalCommand}" IsEnabled="{Binding HasSelectedEligibleItems}" MinWidth="200" />
                         </Grid>
                     </Grid>
                 </Border>
