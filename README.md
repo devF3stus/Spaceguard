@@ -2,12 +2,12 @@
 
 A Windows recovery and disk-space tool. SpaceGuard does two jobs:
 
-1. **Recover space** — find and safely remove junk, caches, orphaned installers, stale package-manager stores, duplicate files and other space hogs.
+1. **Recover space** — review and remove temporary files, browser caches, developer/package caches, old installers and other space hogs.
 2. **Remove stubborn software** — starting with a deep, verified uninstall of **Cold Turkey Blocker**, including the persistence mechanisms its own uninstaller leaves behind.
 
 Both jobs share one safety model: nothing is deleted unless SpaceGuard can positively prove what it is.
 
-> **Project status:** SpaceGuard is being built in phases (see [Roadmap](#10-roadmap)). The desktop app provides reviewed cleanup for temporary files, browser caches and Windows report caches, plus the verified Cold Turkey removal feature. Deep cleanup, duplicate finding and storage analysis are still planned.
+> **Project status:** SpaceGuard provides reviewed medium and deep cleanup scans plus verified Cold Turkey removal in the Windows desktop app. Duplicate finding and storage analysis are still planned.
 
 ---
 
@@ -36,10 +36,10 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Cold Turkey Blocker deep removal | ✅ Implemented, tested |
 | Feature registry and mode abstraction | ✅ Implemented |
 | Medium cleanup (temporary files and caches) | ✅ Implemented in the GUI |
+| Deep cleaning (developer and package-manager caches) | ✅ Implemented in the GUI |
 | CLI (`--scan`, `--dry-run`, `--remove`) | ✅ Implemented, tested |
 | Audit logging | ✅ Implemented |
 | Verified-ownership safety model | ✅ Implemented, tested |
-| Deep cleaning (developer and package-manager caches) | 🚧 Planned — Phase 4 |
 | Three-way home screen | 🚧 Planned — Phase 5 |
 | Duplicate file grouping | 🚧 Planned — later phase |
 | Storage analysis | 🚧 Planned — later phase |
@@ -142,9 +142,10 @@ dotnet run --project src\SpaceGuard.UI -c Release
 .\build\release\SpaceGuard.exe
 ```
 
-The home screen offers two scans:
+The home screen offers three scans:
 
 - **Scan temporary files and caches** — review known cleanup locations grouped by category, inspect their paths and estimated sizes, adjust checkboxes, then clean or run a dry run.
+- **Deep cleanup scan** — scan medium targets plus common project folders for `node_modules`, default package-manager caches, old installers in Downloads, and `Windows.old`.
 - **Scan for Cold Turkey** — inspect verified components, review confidence badges, and follow the removal confirmation flow.
 
 The Cold Turkey flow:
@@ -176,6 +177,10 @@ The Cold Turkey flow:
 ### Medium cleanup scope
 
 The cleaner scans the current user's temporary files; Chrome, Edge and Firefox cache directories; thumbnail cache files; user error report queues; Windows temporary files; Windows Update downloads; Windows error reports; and the Delivery Optimization cache. Each result shows its category, full path, file count and estimated size. Only user-level temporary files, browser caches, thumbnail cache and the current user's error reports are selected by default. System-wide locations and the Recycle Bin require an explicit selection. Emptying the Recycle Bin is permanent and must be explicitly selected and confirmed. Cleanup files are permanently deleted. Files that are locked or unavailable are skipped and logged.
+
+### Deep cleanup scope
+
+Deep scans also include npm, pnpm, Yarn, NuGet and pip cache locations; `node_modules` under common local project folders (cloud sync folders and `.git` directories are skipped); `.exe` and `.msi` installers in Downloads older than 30 days; and `Windows.old`. Package caches are selected by default because they can be restored or downloaded again. Project dependencies, old installers and `Windows.old` are unchecked and show a review notice. Removing `Windows.old` can remove the ability to roll back to the previous Windows installation. Deep scans run in the background and can be canceled; canceling a cleanup may leave some earlier files deleted, and those deletions are not restored.
 
 **Administrator** — removal needs elevation to stop services, delete scheduled tasks, and clear `Program Files`. Scanning works without it. The header shows your privilege level and offers **Relaunch as Admin**.
 
@@ -306,7 +311,7 @@ if (IsUnderProtectedSystemDirectory(binaryExe) ||
 - **Dry run first.** Simulate the entire operation before committing.
 - **Full audit trail.** Every action is logged with target, result, and detail.
 
-The cleanup engine uses a separate allowlist of known cache and temporary locations. It skips reparse points, rechecks the reviewed file list before deletion, leaves locked files in place, and does not change file attributes to force deletion. System-wide folders and Recycle Bin emptying are unchecked by default. Emptying the Recycle Bin is permanent and requires a separate confirmation.
+The cleanup engine uses a separate allowlist of known cache and temporary locations. It skips reparse points, rechecks the reviewed file list before deletion, leaves locked files in place, and does not change file attributes to force deletion. System-wide folders and Recycle Bin emptying are unchecked by default. Emptying the Recycle Bin is permanent and requires explicit selection and confirmation.
 
 ---
 
@@ -352,7 +357,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | **1** | Rename solution/projects/namespaces/exe to SpaceGuard; fix `build.ps1` self-contained switch | ✅ Done |
 | **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ✅ Done |
 | **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ✅ Done |
-| **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, orphaned installers, `Windows.old` | ⏳ Planned |
+| **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, old installers, `Windows.old` | ✅ Done |
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ⏳ Planned |
 | **6** | Duplicate file grouping (photos and general files) | ⏳ Planned |
 | **7** | Storage analysis (largest folders and files) | ⏳ Planned |
@@ -360,7 +365,7 @@ Work is split into phases. Each phase is verified before the next begins.
 ### Cleaning levels
 
 - **Medium cleaning** — scans known temporary and cache paths, groups results by category, and lets you review and select exact locations before deleting files. Riskier system locations and the Recycle Bin are opt-in.
-- **Deep cleaning** — everything Medium does, plus hidden developer artifacts (`node_modules`, pnpm/npm/yarn caches), orphaned uninstallers and old Windows installations. Shown with full paths so you can see exactly what is being removed.
+- **Deep cleaning** — everything Medium does, plus dependency folders, common package-manager caches, old installers and `Windows.old`. Full paths and review notices are shown; risky locations are unchecked by default.
 - **Cold Turkey removal** — the existing deep uninstall, kept as its own dedicated feature.
 
 All three share the same review step: results appear as pre-selected checkboxes grouped by category, and a dry-run mode remains available.
@@ -387,7 +392,7 @@ Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14
 | **Directory signatures** | A folder needs multiple known signature files before it qualifies as an install |
 | **End-to-end detection** | The full detection pipeline discovers verified items through mocked system operations |
 
-These 14 tests cover the original Cold Turkey pipeline. Phase 3 cleanup currently builds successfully, but cleanup-specific automated test cases have not yet been added.
+These 14 tests cover the original Cold Turkey pipeline. The cleanup engines build successfully, but cleanup-specific automated test cases have not yet been added.
 
 > **Known issue:** the test suite uses a real `LoggerService`, so running tests appends synthetic entries to the production audit log. Harmless to behaviour, but it means the log can contain fabricated events. Planned to be fixed.
 

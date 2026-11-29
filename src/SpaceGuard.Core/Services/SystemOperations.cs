@@ -971,7 +971,7 @@ public class SystemOperations : ISystemOperations
         }
     }
 
-    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default)
+    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
     {
         var files = new List<FileSystemEntryInfo>();
         if (!Directory.Exists(path)) return files;
@@ -983,6 +983,7 @@ public class SystemOperations : ISystemOperations
 
         var pending = new Stack<string>();
         pending.Push(path);
+        int visited = 0;
         while (pending.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -996,6 +997,7 @@ public class SystemOperations : ISystemOperations
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
+                    if (++visited % 1000 == 0) progress?.Report($"Indexed {visited:N0} files and folders under {path}...");
                     var attributes = File.GetAttributes(entry);
                     if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
                     if ((attributes & FileAttributes.Directory) != 0)
@@ -1004,7 +1006,8 @@ public class SystemOperations : ISystemOperations
                     }
                     else
                     {
-                        files.Add(new FileSystemEntryInfo { Path = entry, SizeBytes = new FileInfo(entry).Length });
+                        var info = new FileInfo(entry);
+                        files.Add(new FileSystemEntryInfo { Path = entry, SizeBytes = info.Length, LastWriteTimeUtc = info.LastWriteTimeUtc });
                     }
                 }
                 catch
@@ -1014,6 +1017,77 @@ public class SystemOperations : ISystemOperations
             }
         }
         return files;
+    }
+
+    public IReadOnlyList<string> FindDirectoriesNamed(string root, string directoryName, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var matches = new List<string>();
+        if (!Directory.Exists(root)) return matches;
+        var pending = new Stack<string>();
+        pending.Push(root);
+        int visited = 0;
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string current = pending.Pop();
+            if (++visited % 200 == 0) progress?.Report($"Searching for {directoryName}: checked {visited:N0} folders...");
+            IEnumerable<string> directories;
+            try { directories = Directory.EnumerateDirectories(current).ToArray(); }
+            catch { continue; }
+
+            foreach (string directory in directories)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+                    string name = Path.GetFileName(directory);
+                    if (string.Equals(name, directoryName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matches.Add(directory);
+                        continue;
+                    }
+                    if (string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)) continue;
+                    pending.Push(directory);
+                }
+                catch { }
+            }
+        }
+        return matches;
+    }
+
+    public bool RemoveEmptyDirectories(string root, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
+    {
+        if (!Directory.Exists(root)) return true;
+        int visited = 0;
+        bool RemoveTree(string directory)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (++visited % 200 == 0) progress?.Report($"Removing empty folders under {root}...");
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return false;
+            foreach (string child in Directory.EnumerateDirectories(directory).ToArray())
+            {
+                try { RemoveTree(child); }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            if (!Directory.EnumerateFileSystemEntries(directory).Any())
+                Directory.Delete(directory, recursive: false);
+            return !Directory.Exists(directory) || !Directory.EnumerateFileSystemEntries(directory).Any();
+        }
+        try
+        {
+            return RemoveTree(root);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Could not remove empty directories under '{root}': {ex.Message}");
+            return false;
+        }
     }
 
     public long GetRecycleBinSize()

@@ -5,7 +5,14 @@ namespace SpaceGuard.Core.Models;
 public enum CleanupKind
 {
     FilesToRecycleBin,
+    DeleteSingleFile,
     EmptyRecycleBin
+}
+
+public enum CleanupLevel
+{
+    Medium,
+    Deep
 }
 
 public sealed class CleanupTarget
@@ -19,6 +26,9 @@ public sealed class CleanupTarget
     public bool IsSelectedByDefault { get; init; }
     public bool RequiresAdministrator { get; init; }
     public bool IsIrreversible { get; init; }
+    public bool IsRisky { get; init; }
+    public bool RemoveEmptyDirectories { get; init; }
+    public string ReviewNotice { get; init; } = string.Empty;
     public CleanupKind Kind { get; init; }
     public IReadOnlyList<string> Files { get; init; } = new List<string>();
 }

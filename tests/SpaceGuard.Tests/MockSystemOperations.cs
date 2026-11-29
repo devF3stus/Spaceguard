@@ -116,13 +116,23 @@ public class MockSystemOperations : ISystemOperations
         return Array.Empty<string>();
     }
 
-    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default)
+    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         return DirectoriesWithFiles.TryGetValue(path, out var files)
-            ? files.Select(file => new FileSystemEntryInfo { Path = file, SizeBytes = 1024 }).ToArray()
+            ? files.Select(file => new FileSystemEntryInfo { Path = file, SizeBytes = 1024, LastWriteTimeUtc = DateTime.UtcNow.AddDays(-60) }).ToArray()
             : Array.Empty<FileSystemEntryInfo>();
     }
+
+    public List<string> FoundDirectories { get; } = new();
+    public IReadOnlyList<string> FindDirectoriesNamed(string root, string directoryName, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return FoundDirectories.Where(path =>
+            string.Equals(System.IO.Path.GetFileName(path), directoryName, StringComparison.OrdinalIgnoreCase) &&
+            (string.IsNullOrWhiteSpace(root) || path.StartsWith(root, StringComparison.OrdinalIgnoreCase))).ToArray();
+    }
+    public bool RemoveEmptyDirectories(string root, CancellationToken cancellationToken = default, IProgress<string>? progress = null) { cancellationToken.ThrowIfCancellationRequested(); DeletedDirectories.Add(root); return true; }
 
     public long GetRecycleBinSize() => RecycleBinSizeBytes;
     public bool DeleteFileForCleanup(string path) { CleanupDeletedFiles.Add(path); return true; }

@@ -39,7 +39,9 @@ public interface ISystemOperations
     bool DirectoryExists(string path);
     bool FileExists(string path);
     IReadOnlyList<string> GetDirectoryFiles(string path);
-    IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default);
+    IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null);
+    IReadOnlyList<string> FindDirectoriesNamed(string root, string directoryName, IProgress<string>? progress = null, CancellationToken cancellationToken = default);
+    bool RemoveEmptyDirectories(string root, CancellationToken cancellationToken = default, IProgress<string>? progress = null);
     long GetRecycleBinSize();
     bool DeleteFileForCleanup(string path);
     bool EmptyRecycleBin();

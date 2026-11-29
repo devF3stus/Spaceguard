@@ -14,10 +14,26 @@ public sealed class CleanupItemViewModel : ViewModelBase
     public string Path => _model.Path;
     public long SizeBytes => _model.SizeBytes;
     public string SizeDisplay => FormatBytes(_model.SizeBytes);
-    public string FileCountDisplay => _model.Kind == CleanupKind.EmptyRecycleBin ? "Recycle Bin" : $"{_model.FileCount:N0} files";
+    public string FileCountDisplay => _model.Kind switch
+    {
+        CleanupKind.EmptyRecycleBin => "Recycle Bin",
+        CleanupKind.DeleteSingleFile => "Installer file",
+        _ => $"{_model.FileCount:N0} files"
+    };
     public bool RequiresAdministrator => _model.RequiresAdministrator;
     public bool IsIrreversible => _model.IsIrreversible;
-    public string Notice => _model.IsIrreversible ? "Permanent" : _model.RequiresAdministrator ? "Administrator" : string.Empty;
+    public string Notice
+    {
+        get
+        {
+            var notes = new System.Collections.Generic.List<string>();
+            if (_model.IsRisky) notes.Add("Review carefully");
+            if (_model.RequiresAdministrator) notes.Add("Administrator required");
+            if (_model.IsIrreversible) notes.Add("Permanent");
+            if (!string.IsNullOrWhiteSpace(_model.ReviewNotice)) notes.Add(_model.ReviewNotice);
+            return string.Join(" · ", notes);
+        }
+    }
     public bool IsSelected
     {
         get => _isSelected;

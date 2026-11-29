@@ -47,6 +47,8 @@ public class MainViewModel : ViewModelBase
     private RemovalPlan? _currentPlan;
     private VerificationReport? _verificationReport;
     private ISpaceGuardFeature _selectedFeature;
+    private CancellationTokenSource? _cleanupCancellation;
+    private CleanupLevel _activeCleanupLevel = CleanupLevel.Medium;
 
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
     public ObservableCollection<ComponentViewModel> EligibleComponents { get; } = new();
@@ -135,6 +137,7 @@ public class MainViewModel : ViewModelBase
     public string CleanupSummary { get; private set; } = "No cleanup scan yet.";
     public string SelectedCleanupSummary { get; private set; } = "0 selected";
     public string CleanupActionTitle { get; private set; } = "Checking supported cleanup locations...";
+    public string CleanupReviewTitle { get; private set; } = "Review temporary files and caches";
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -145,8 +148,10 @@ public class MainViewModel : ViewModelBase
     public ICommand RelaunchAsAdminCommand { get; }
     public ICommand ExitCommand { get; }
     public ICommand StartCleanupScanCommand { get; }
+    public ICommand StartDeepCleanupScanCommand { get; }
     public ICommand ExecuteCleanupCommand { get; }
     public ICommand ReturnHomeCommand { get; }
+    public ICommand CancelCleanupCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
@@ -182,21 +187,32 @@ public class MainViewModel : ViewModelBase
         RelaunchAsAdminCommand = new RelayCommand(RelaunchAsAdmin);
         ExitCommand = new RelayCommand(() => Application.Current.Shutdown());
         StartCleanupScanCommand = new RelayCommand(async () => await StartCleanupScanAsync());
+        StartDeepCleanupScanCommand = new RelayCommand(async () => await StartCleanupScanAsync(CleanupLevel.Deep));
         ExecuteCleanupCommand = new RelayCommand(async () => await ExecuteCleanupAsync());
         ReturnHomeCommand = new RelayCommand(() => CurrentView = AppViewState.Welcome);
+        CancelCleanupCommand = new RelayCommand(() => _cleanupCancellation?.Cancel());
     }
 
-    public async Task StartCleanupScanAsync()
+    public Task StartCleanupScanAsync() => StartCleanupScanAsync(CleanupLevel.Medium);
+
+    private async Task StartCleanupScanAsync(CleanupLevel level)
     {
-        CleanupActionTitle = "Checking supported cleanup locations...";
+        _activeCleanupLevel = level;
+        CleanupReviewTitle = level == CleanupLevel.Deep ? "Review deep cleanup candidates" : "Review temporary files and caches";
+        OnPropertyChanged(nameof(CleanupReviewTitle));
+        CleanupActionTitle = level == CleanupLevel.Deep ? "Scanning deep cleanup locations..." : "Checking supported cleanup locations...";
         OnPropertyChanged(nameof(CleanupActionTitle));
         CurrentView = AppViewState.CleanupScanning;
-        StatusText = "Scanning known temporary and cache folders...";
+        StatusText = level == CleanupLevel.Deep ? "Scanning medium and deep cleanup locations..." : "Scanning known temporary and cache folders...";
         CleanupCategories.Clear();
+        _cleanupCancellation?.Dispose();
+        _cleanupCancellation = new CancellationTokenSource();
         try
         {
             var progress = new Progress<string>(message => StatusText = message);
-            var result = await _cleanupEngine.ScanAsync(progress);
+            var result = level == CleanupLevel.Deep
+                ? await _cleanupEngine.ScanDeepAsync(progress, _cleanupCancellation.Token)
+                : await _cleanupEngine.ScanAsync(progress, _cleanupCancellation.Token);
             foreach (var group in result.Targets.GroupBy(target => target.Category))
             {
                 var category = new CleanupCategoryViewModel(group.Key);
@@ -225,6 +241,11 @@ public class MainViewModel : ViewModelBase
             CurrentView = AppViewState.Welcome;
             StatusText = $"Cleanup scan failed: {ex.Message}";
         }
+        finally
+        {
+            _cleanupCancellation?.Dispose();
+            _cleanupCancellation = null;
+        }
     }
 
     private async Task ExecuteCleanupAsync()
@@ -238,12 +259,17 @@ public class MainViewModel : ViewModelBase
         }
 
         long bytes = selected.Sum(target => target.SizeBytes);
-        bool clearsRecycleBin = selected.Any(target => target.IsIrreversible);
+        bool clearsRecycleBin = selected.Any(target => target.Kind == CleanupKind.EmptyRecycleBin);
         if (!IsDryRun)
         {
             string warning = $"Permanently delete about {FormatBytes(bytes)} across {selected.Length:N0} selected locations?\n\n" +
                 "Files in use or unavailable will be skipped. Close browsers before cleaning their caches." +
                 (clearsRecycleBin ? "\n\nEmptying the Recycle Bin cannot be undone." : string.Empty);
+            string[] reviewNotices = selected.Where(target => target.IsRisky)
+                .Select(target => target.ReviewNotice).Where(notice => !string.IsNullOrWhiteSpace(notice))
+                .Distinct(StringComparer.Ordinal).Take(4).ToArray();
+            if (reviewNotices.Length > 0)
+                warning += "\n\nReview notices:\n• " + string.Join("\n• ", reviewNotices);
             if (MessageBox.Show(warning, "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
         }
@@ -252,17 +278,30 @@ public class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(CleanupActionTitle));
         CurrentView = AppViewState.CleanupExecuting;
         StatusText = IsDryRun ? "Simulating selected cleanup..." : "Cleaning selected locations...";
+        _cleanupCancellation?.Dispose();
+        _cleanupCancellation = new CancellationTokenSource();
         try
         {
             var progress = new Progress<string>(message => StatusText = message);
-            var result = await _cleanupEngine.CleanAsync(selected, IsDryRun, progress);
-            await StartCleanupScanAsync();
+            var result = await _cleanupEngine.CleanAsync(selected, IsDryRun, progress, _cleanupCancellation.Token);
+            _cleanupCancellation.Dispose();
+            _cleanupCancellation = null;
+            await StartCleanupScanAsync(_activeCleanupLevel);
             StatusText = IsDryRun
                 ? $"Dry run: {result.Succeeded:N0} items totaling about {FormatBytes(result.BytesScheduled)} would be cleaned; no changes were made."
                 : $"Cleanup finished: {result.Succeeded:N0} items processed, {result.Failed:N0} skipped or failed, about {FormatBytes(result.BytesScheduled)} processed.";
         }
+        catch (OperationCanceledException)
+        {
+            _cleanupCancellation?.Dispose();
+            _cleanupCancellation = null;
+            await StartCleanupScanAsync(_activeCleanupLevel);
+            StatusText = "Cleanup stopped. Files already deleted remain deleted; the refreshed list shows what is left.";
+        }
         catch (Exception ex)
         {
+            _cleanupCancellation?.Dispose();
+            _cleanupCancellation = null;
             _logger.LogError("Cleanup execution failed", ex);
             CurrentView = AppViewState.CleanupResults;
             StatusText = $"Cleanup failed: {ex.Message}";
