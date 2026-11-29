@@ -5,11 +5,13 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Common;
 using SpaceGuard.Core.Models;
@@ -1017,6 +1019,15 @@ public class SystemOperations : ISystemOperations
             }
         }
         return files;
+    }
+
+    public async Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken = default)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete, 1024 * 64,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
     }
 
     public IReadOnlyList<string> FindDirectoriesNamed(string root, string directoryName, IProgress<string>? progress = null, CancellationToken cancellationToken = default)

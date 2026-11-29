@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Models;
 
@@ -19,6 +20,7 @@ public class MockSystemOperations : ISystemOperations
     public List<NativeHostEntry> NativeHosts { get; set; } = new();
     public List<ExtensionInfo> Extensions { get; set; } = new();
     public Dictionary<string, List<string>> DirectoriesWithFiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> FileHashes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Shortcuts { get; set; } = new();
 
     public List<string> TerminatedPids { get; } = new();
@@ -122,6 +124,11 @@ public class MockSystemOperations : ISystemOperations
         return DirectoriesWithFiles.TryGetValue(path, out var files)
             ? files.Select(file => new FileSystemEntryInfo { Path = file, SizeBytes = 1024, LastWriteTimeUtc = DateTime.UtcNow.AddDays(-60) }).ToArray()
             : Array.Empty<FileSystemEntryInfo>();
+    }
+    public Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(FileHashes.TryGetValue(path, out var hash) ? hash : path.GetHashCode(StringComparison.Ordinal).ToString("X8"));
     }
 
     public List<string> FoundDirectories { get; } = new();

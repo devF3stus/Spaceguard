@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Win32;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Features;
 using SpaceGuard.Core.Models;
@@ -25,7 +26,10 @@ public enum AppViewState
     Finished,
     CleanupScanning,
     CleanupExecuting,
-    CleanupResults
+    CleanupResults,
+    DuplicateSetup,
+    DuplicateScanning,
+    DuplicateResults
 }
 
 public class MainViewModel : ViewModelBase
@@ -33,6 +37,7 @@ public class MainViewModel : ViewModelBase
     private readonly ISystemOperations _systemOperations;
     private readonly FeatureRegistry _featureRegistry;
     private readonly ICleanupEngine _cleanupEngine;
+    private readonly IDuplicateScanner _duplicateScanner;
     private readonly ILoggerService _logger;
 
     private AppViewState _currentView = AppViewState.Welcome;
@@ -48,6 +53,7 @@ public class MainViewModel : ViewModelBase
     private VerificationReport? _verificationReport;
     private ISpaceGuardFeature _selectedFeature;
     private CancellationTokenSource? _cleanupCancellation;
+    private CancellationTokenSource? _duplicateCancellation;
     private CleanupLevel _activeCleanupLevel = CleanupLevel.Medium;
 
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
@@ -55,6 +61,8 @@ public class MainViewModel : ViewModelBase
     public ObservableCollection<ComponentGroupViewModel> EligibleComponentGroups { get; } = new();
     public ObservableCollection<string> LiveLogs { get; } = new();
     public ObservableCollection<CleanupCategoryViewModel> CleanupCategories { get; } = new();
+    public ObservableCollection<DuplicateRootViewModel> DuplicateRoots { get; } = new();
+    public ObservableCollection<DuplicateCategoryViewModel> DuplicateCategories { get; } = new();
 
     public AppViewState CurrentView
     {
@@ -141,6 +149,7 @@ public class MainViewModel : ViewModelBase
     public string CleanupActionTitle { get; private set; } = "Checking supported cleanup locations...";
     public string CleanupReviewTitle { get; private set; } = "Review temporary files and caches";
     public string EligibleSelectionSummary { get; private set; } = "0 verified items selected";
+    public string DuplicateResultSummary { get; private set; } = "Choose one or more folders to scan.";
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -155,17 +164,25 @@ public class MainViewModel : ViewModelBase
     public ICommand ExecuteCleanupCommand { get; }
     public ICommand ReturnHomeCommand { get; }
     public ICommand CancelCleanupCommand { get; }
+    public ICommand OpenDuplicateSetupCommand { get; }
+    public ICommand AddDuplicateRootCommand { get; }
+    public ICommand RemoveDuplicateRootCommand { get; }
+    public ICommand StartDuplicateScanCommand { get; }
+    public ICommand CancelDuplicateScanCommand { get; }
+    public ICommand ReturnDuplicateSetupCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
         FeatureRegistry featureRegistry,
         ICleanupEngine cleanupEngine,
+        IDuplicateScanner duplicateScanner,
         ILoggerService logger)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
         _selectedFeature = featureRegistry.Features[0];
         _cleanupEngine = cleanupEngine;
+        _duplicateScanner = duplicateScanner;
         _logger = logger;
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
@@ -194,6 +211,15 @@ public class MainViewModel : ViewModelBase
         ExecuteCleanupCommand = new RelayCommand(async () => await ExecuteCleanupAsync());
         ReturnHomeCommand = new RelayCommand(() => CurrentView = AppViewState.Welcome);
         CancelCleanupCommand = new RelayCommand(() => _cleanupCancellation?.Cancel());
+        OpenDuplicateSetupCommand = new RelayCommand(() => CurrentView = AppViewState.DuplicateSetup);
+        AddDuplicateRootCommand = new RelayCommand(AddDuplicateRoot);
+        RemoveDuplicateRootCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is DuplicateRootViewModel root) DuplicateRoots.Remove(root);
+        });
+        StartDuplicateScanCommand = new RelayCommand(async () => await StartDuplicateScanAsync());
+        CancelDuplicateScanCommand = new RelayCommand(() => _duplicateCancellation?.Cancel());
+        ReturnDuplicateSetupCommand = new RelayCommand(() => CurrentView = AppViewState.DuplicateSetup);
     }
 
     public Task StartCleanupScanAsync() => StartCleanupScanAsync(CleanupLevel.Medium);
@@ -325,6 +351,80 @@ public class MainViewModel : ViewModelBase
         int unit = 0;
         while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
         return $"{size:0.##} {units[unit]}";
+    }
+
+    private void AddDuplicateRoot()
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose a folder for exact duplicate scanning",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+
+        string path = Path.GetFullPath(dialog.FolderName);
+        if (!Directory.Exists(path)) return;
+        if (DuplicateRoots.Any(root => string.Equals(root.Path, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            StatusText = "That folder is already in the scan list.";
+            return;
+        }
+        DuplicateRoots.Add(new DuplicateRootViewModel(path));
+        StatusText = $"Added folder: {path}";
+    }
+
+    private async Task StartDuplicateScanAsync()
+    {
+        string[] roots = DuplicateRoots.Where(root => root.IsIncluded).Select(root => root.Path).ToArray();
+        if (roots.Length == 0)
+        {
+            StatusText = "Add and select at least one folder to scan.";
+            return;
+        }
+
+        DuplicateCategories.Clear();
+        DuplicateResultSummary = "Scanning selected folders for exact duplicate files...";
+        OnPropertyChanged(nameof(DuplicateResultSummary));
+        CurrentView = AppViewState.DuplicateScanning;
+        StatusText = "Indexing files...";
+        _duplicateCancellation?.Dispose();
+        _duplicateCancellation = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<string>(message => StatusText = message);
+            var result = await _duplicateScanner.ScanAsync(roots, progress, _duplicateCancellation.Token);
+            foreach (var categoryGroup in result.Groups.GroupBy(group => group.Category))
+            {
+                var category = new DuplicateCategoryViewModel(categoryGroup.Key);
+                foreach (var group in categoryGroup) category.Groups.Add(new DuplicateGroupViewModel(group));
+                DuplicateCategories.Add(category);
+            }
+
+            DuplicateResultSummary = result.DuplicateGroups == 0
+                ? $"Scanned {result.FilesScanned:N0} files. No exact duplicate groups were found."
+                : $"Found {result.DuplicateGroups:N0} exact duplicate groups among {result.FilesScanned:N0} files. Potential duplicate data: {FormatBytes(result.PotentialDuplicateBytes)}.";
+            if (result.UnreadableFilesSkipped > 0)
+                DuplicateResultSummary += $" {result.UnreadableFilesSkipped:N0} unreadable files were skipped.";
+            OnPropertyChanged(nameof(DuplicateResultSummary));
+            CurrentView = AppViewState.DuplicateResults;
+            StatusText = "Exact duplicate analysis finished. No files were changed.";
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentView = AppViewState.DuplicateSetup;
+            StatusText = "Duplicate scan canceled. No files were changed.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Duplicate scan failed", ex);
+            CurrentView = AppViewState.DuplicateSetup;
+            StatusText = $"Duplicate scan failed: {ex.Message}";
+        }
+        finally
+        {
+            _duplicateCancellation?.Dispose();
+            _duplicateCancellation = null;
+        }
     }
 
     public async Task StartScanAsync()

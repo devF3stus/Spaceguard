@@ -207,7 +207,10 @@
                             </StackPanel>
                         </Grid>
                     </Border>
-                    <Button Grid.Row="3" Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" HorizontalAlignment="Center" MinWidth="160" />
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Find exact duplicates · read only" Command="{Binding OpenDuplicateSetupCommand}" Margin="0,0,10,0" MinWidth="230" />
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" MinWidth="160" />
+                    </StackPanel>
                 </Grid>
             </Grid>
 
@@ -644,6 +647,178 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="{Binding SelectedCleanupSummary}" Foreground="#8B949E" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <Button Style="{StaticResource DangerButtonStyle}" Content="Clean selected" Command="{Binding ExecuteCleanupCommand}" MinWidth="150" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- DUPLICATE SCAN SETUP -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="DuplicateSetup">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Find exact duplicate files" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" />
+                        <TextBlock Text="Choose folders to compare. SpaceGuard groups files with matching sizes and SHA-256 hashes. This scan is read-only; choosing a keeper never deletes a file." TextWrapping="Wrap" Foreground="#8B949E" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="#21262D" Padding="12,8" CornerRadius="8,8,0,0">
+                            <DockPanel>
+                                <TextBlock Text="Folders to include" FontWeight="SemiBold" Foreground="#F0F6FC" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Add folder" Command="{Binding AddDuplicateRootCommand}" Padding="12,5" />
+                            </DockPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding DuplicateRoots}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="12,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding IsIncluded, Mode=TwoWay}" VerticalAlignment="Center" Foreground="#C9D1D9">
+                                                    <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                </CheckBox>
+                                                <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Remove" Command="{Binding DataContext.RemoveDuplicateRootCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="10,5" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" HorizontalAlignment="Left" MinWidth="100" />
+                    <Button Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Content="Scan selected folders" Command="{Binding StartDuplicateScanCommand}" MinWidth="200" />
+                </Grid>
+            </Grid>
+
+            <!-- DUPLICATE SCAN PROGRESS -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="DuplicateScanning">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="520">
+                    <TextBlock Text="Comparing exact file contents..." FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                    <ProgressBar IsIndeterminate="True" Height="8" Margin="0,0,0,16" Foreground="#58A6FF" Background="#21262D" BorderThickness="0" />
+                    <TextBlock Text="{Binding StatusText}" Foreground="#8B949E" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancel scan" Command="{Binding CancelDuplicateScanCommand}" HorizontalAlignment="Center" Margin="0,16,0,0" MinWidth="110" />
+                </StackPanel>
+            </Grid>
+
+            <!-- DUPLICATE REVIEW -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="DuplicateResults">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Exact duplicate review" FontSize="21" FontWeight="Bold" Foreground="#F0F6FC" />
+                        <TextBlock Text="{Binding DuplicateResultSummary}" Foreground="#58A6FF" Margin="0,5,0,0" />
+                        <TextBlock Text="Choose which copy you would keep in each group. This only records your choice in this screen; SpaceGuard does not remove or modify any file." Foreground="#D29922" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,0" />
+                    </StackPanel>
+                </Border>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding DuplicateCategories}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,8" />
+                                    <ItemsControl ItemsSource="{Binding Groups}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,0,12">
+                                                    <StackPanel>
+                                                        <Border Background="#21262D" Padding="12,8" CornerRadius="8,8,0,0">
+                                                            <DockPanel>
+                                                                <TextBlock Text="{Binding CopyCount, StringFormat='{}{0} identical copies'}" FontWeight="SemiBold" Foreground="#F0F6FC" />
+                                                                <TextBlock DockPanel.Dock="Right" Text="{Binding PotentialBytesDisplay, StringFormat='Potential duplicate data: {0}'}" Foreground="#8B949E" />
+                                                            </DockPanel>
+                                                        </Border>
+                                                        <ItemsControl ItemsSource="{Binding Files}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="12,9">
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="Auto" />
+                                                                                <ColumnDefinition Width="*" />
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <RadioButton GroupName="{Binding GroupId}" IsChecked="{Binding IsKeeper, Mode=TwoWay}" Content="Keep this copy" Foreground="#3FB950" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                                            <StackPanel Grid.Column="1">
+                                                                                <TextBlock Text="{Binding Path}" Foreground="#E6EDF3" TextWrapping="Wrap" ToolTip="{Binding Path}" />
+                                                                                <TextBlock FontSize="11" Foreground="#8B949E" Margin="0,3,0,0">
+                                                                                    <Run Text="{Binding SizeDisplay}" /><Run Text=" · Modified " /><Run Text="{Binding ModifiedDisplay}" />
+                                                                                </TextBlock>
+                                                                            </StackPanel>
+                                                                        </Grid>
+                                                                    </Border>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Folders" Command="{Binding ReturnDuplicateSetupCommand}" HorizontalAlignment="Left" MinWidth="100" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" Margin="0,0,10,0" MinWidth="100" />
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Scan again" Command="{Binding StartDuplicateScanCommand}" MinWidth="130" />
                     </StackPanel>
                 </Grid>
             </Grid>

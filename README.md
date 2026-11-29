@@ -7,7 +7,7 @@ A Windows recovery and disk-space tool. SpaceGuard does two jobs:
 
 Both jobs share one safety model: nothing is deleted unless SpaceGuard can positively prove what it is.
 
-> **Project status:** SpaceGuard provides reviewed medium and deep cleanup scans plus verified Cold Turkey removal in the Windows desktop app. Duplicate finding and storage analysis are still planned.
+> **Project status:** SpaceGuard provides reviewed medium/deep cleanup, exact duplicate analysis, and verified Cold Turkey removal in the Windows desktop app. Storage analysis is still planned.
 
 ---
 
@@ -41,7 +41,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Audit logging | ✅ Implemented |
 | Verified-ownership safety model | ✅ Implemented, tested |
 | Three-way home screen with category-based review | ✅ Implemented |
-| Duplicate file grouping | 🚧 Planned — later phase |
+| Exact duplicate grouping for photos and general files | ✅ Implemented in the GUI |
 | Storage analysis | 🚧 Planned — later phase |
 
 **Naming:** as of Phase 1 the solution, projects, namespaces and executable are all named `SpaceGuard`. The built executable is `SpaceGuard.exe`.
@@ -142,11 +142,12 @@ dotnet run --project src\SpaceGuard.UI -c Release
 .\build\release\SpaceGuard.exe
 ```
 
-The home screen offers three separate modes:
+The home screen offers three cleanup/removal modes and a separate read-only duplicate scan:
 
 - **Medium** — review known temporary/cache locations grouped by category, inspect paths and estimated sizes, adjust checkboxes, then clean or run a dry run.
 - **Deep** — scan Medium targets plus common project folders for `node_modules`, package-manager caches, old installers in Downloads, and `Windows.old`.
 - **Cold Turkey Blocker** — inspect verified components and choose high-confidence items by category before removal.
+- **Find exact duplicates** — choose folders, compare same-size files with SHA-256, group exact matches, and mark a copy to keep. This scan never deletes or modifies files.
 
 The Cold Turkey flow:
 
@@ -181,6 +182,10 @@ The cleaner scans the current user's temporary files; Chrome, Edge and Firefox c
 ### Deep cleanup scope
 
 Deep scans also include npm, pnpm, Yarn, NuGet and pip cache locations; `node_modules` under common local project folders (cloud sync folders and `.git` directories are skipped); `.exe` and `.msi` installers in Downloads older than 30 days; and `Windows.old`. Package caches are selected by default because they can be restored or downloaded again. Project dependencies, old installers and `Windows.old` are unchecked and show a review notice. Removing `Windows.old` can remove the ability to roll back to the previous Windows installation. Deep scans run in the background and can be canceled; canceling a cleanup may leave some earlier files deleted, and those deletions are not restored.
+
+### Duplicate scan
+
+Choose one or more folders to scan. SpaceGuard groups files only when both their size and SHA-256 content hash match, and labels image-only groups as Photos. Each group displays every full path and lets you mark a copy to keep for your review. This choice is temporary and does not delete or modify any file. Near-duplicate image matching is not included.
 
 **Administrator** — removal needs elevation to stop services, delete scheduled tasks, and clear `Program Files`. Scanning works without it. The header shows your privilege level and offers **Relaunch as Admin**.
 
@@ -310,6 +315,7 @@ if (IsUnderProtectedSystemDirectory(binaryExe) ||
 - **No UAC bypass, no Defender tampering.** The tool never disables security software or modifies Windows security policies.
 - **Dry run first.** Simulate the entire operation before committing.
 - **Full audit trail.** Every action is logged with target, result, and detail.
+- **Duplicate scans are read-only.** They hash selected files to find exact matches and never alter or delete them.
 
 The cleanup engine uses a separate allowlist of known cache and temporary locations. It skips reparse points, rechecks the reviewed file list before deletion, leaves locked files in place, and does not change file attributes to force deletion. System-wide folders and Recycle Bin emptying are unchecked by default. Emptying the Recycle Bin is permanent and requires explicit selection and confirmation.
 
@@ -359,7 +365,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ✅ Done |
 | **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, old installers, `Windows.old` | ✅ Done |
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ✅ Done |
-| **6** | Duplicate file grouping (photos and general files) | ⏳ Planned |
+| **6** | Duplicate file grouping (photos and general files), read-only exact matching | ✅ Done |
 | **7** | Storage analysis (largest folders and files) | ⏳ Planned |
 
 ### Cleaning levels
@@ -367,8 +373,9 @@ Work is split into phases. Each phase is verified before the next begins.
 - **Medium cleaning** — scans known temporary and cache paths, groups results by category, and lets you review and select exact locations before deleting files. Riskier system locations and the Recycle Bin are opt-in.
 - **Deep cleaning** — everything Medium does, plus dependency folders, common package-manager caches, old installers and `Windows.old`. Full paths and review notices are shown; risky locations are unchecked by default.
 - **Cold Turkey removal** — the existing deep uninstall, kept as its own dedicated feature.
+- **Duplicate scan** — a read-only tool to group exact matches in selected folders and mark a keeper copy.
 
-All three modes provide a review step with pre-selected checkboxes grouped by category. Cold Turkey checkboxes include only high-confidence components; Medium and Deep results show full paths and sizes. Dry run remains available for each mode.
+The three cleanup/removal modes provide a review step with pre-selected checkboxes grouped by category. Cold Turkey checkboxes include only high-confidence components; Medium and Deep results show full paths and sizes. Dry run remains available for each mode. Duplicate scanning is separate and read-only.
 
 ---
 
@@ -392,7 +399,7 @@ Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14
 | **Directory signatures** | A folder needs multiple known signature files before it qualifies as an install |
 | **End-to-end detection** | The full detection pipeline discovers verified items through mocked system operations |
 
-These 14 tests cover the original Cold Turkey pipeline. The cleanup engines build successfully, but cleanup-specific automated test cases have not yet been added.
+These 14 tests cover the original Cold Turkey pipeline. The cleanup and duplicate engines build successfully, but automated test cases for those newer features have not yet been added.
 
 > **Known issue:** the test suite uses a real `LoggerService`, so running tests appends synthetic entries to the production audit log. Harmless to behaviour, but it means the log can contain fabricated events. Planned to be fixed.
 
@@ -416,13 +423,14 @@ spaceguard/
 │   │   │   ├── SafetyVerifier.cs            # Confidence scoring + ownership attribution
 │   │   │   ├── RemovalEngine.cs             # Phased teardown + watchdog rescan
 │   │   │   ├── VerificationEngine.cs        # Post-removal audit
-│   │   │   └── CleanupEngine.cs             # Curated temporary/cache scan and cleanup
+│   │   │   ├── CleanupEngine.cs             # Curated temporary/cache scan and cleanup
+│   │   │   └── DuplicateScanner.cs          # Read-only exact duplicate grouping
 │   │   ├── Features/                        # Feature interface, registry, Cold Turkey adapter
 │   │   ├── Models/                          # DetectionResult, RemovalPlan, VerifiedComponent, …
 │   │   └── Services/                        # SystemOperations (Win32), LoggerService
 │   │
 │   └── SpaceGuard.UI/                       # WPF presentation layer
-│       ├── ViewModels/                      # MVVM: MainViewModel, grouped component review, cleanup review
+│       ├── ViewModels/                      # MVVM: grouped component, cleanup and duplicate review
 │       ├── Views/                           # MainWindow (all screens)
 │       ├── Helpers/                         # ElevationHelper (UAC relaunch)
 │       ├── Converters/                      # Confidence/status → colour
