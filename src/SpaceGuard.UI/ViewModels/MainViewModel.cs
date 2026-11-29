@@ -22,13 +22,17 @@ public enum AppViewState
     Results,
     Confirmation,
     Executing,
-    Finished
+    Finished,
+    CleanupScanning,
+    CleanupExecuting,
+    CleanupResults
 }
 
 public class MainViewModel : ViewModelBase
 {
     private readonly ISystemOperations _systemOperations;
     private readonly FeatureRegistry _featureRegistry;
+    private readonly ICleanupEngine _cleanupEngine;
     private readonly ILoggerService _logger;
 
     private AppViewState _currentView = AppViewState.Welcome;
@@ -47,6 +51,7 @@ public class MainViewModel : ViewModelBase
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
     public ObservableCollection<ComponentViewModel> EligibleComponents { get; } = new();
     public ObservableCollection<string> LiveLogs { get; } = new();
+    public ObservableCollection<CleanupCategoryViewModel> CleanupCategories { get; } = new();
 
     public AppViewState CurrentView
     {
@@ -127,6 +132,9 @@ public class MainViewModel : ViewModelBase
     public bool HasEligibleItems => DetectionResult != null && DetectionResult.TotalEligibleItems > 0;
     public int EligibleCount => DetectionResult?.TotalEligibleItems ?? 0;
     public int UnverifiedCount => DetectionResult?.TotalUnverifiedItems ?? 0;
+    public string CleanupSummary { get; private set; } = "No cleanup scan yet.";
+    public string SelectedCleanupSummary { get; private set; } = "0 selected";
+    public string CleanupActionTitle { get; private set; } = "Checking supported cleanup locations...";
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -136,15 +144,20 @@ public class MainViewModel : ViewModelBase
     public ICommand OpenLogCommand { get; }
     public ICommand RelaunchAsAdminCommand { get; }
     public ICommand ExitCommand { get; }
+    public ICommand StartCleanupScanCommand { get; }
+    public ICommand ExecuteCleanupCommand { get; }
+    public ICommand ReturnHomeCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
         FeatureRegistry featureRegistry,
+        ICleanupEngine cleanupEngine,
         ILoggerService logger)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
         _selectedFeature = featureRegistry.Features[0];
+        _cleanupEngine = cleanupEngine;
         _logger = logger;
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
@@ -168,6 +181,108 @@ public class MainViewModel : ViewModelBase
         OpenLogCommand = new RelayCommand(OpenLogFile);
         RelaunchAsAdminCommand = new RelayCommand(RelaunchAsAdmin);
         ExitCommand = new RelayCommand(() => Application.Current.Shutdown());
+        StartCleanupScanCommand = new RelayCommand(async () => await StartCleanupScanAsync());
+        ExecuteCleanupCommand = new RelayCommand(async () => await ExecuteCleanupAsync());
+        ReturnHomeCommand = new RelayCommand(() => CurrentView = AppViewState.Welcome);
+    }
+
+    public async Task StartCleanupScanAsync()
+    {
+        CleanupActionTitle = "Checking supported cleanup locations...";
+        OnPropertyChanged(nameof(CleanupActionTitle));
+        CurrentView = AppViewState.CleanupScanning;
+        StatusText = "Scanning known temporary and cache folders...";
+        CleanupCategories.Clear();
+        try
+        {
+            var progress = new Progress<string>(message => StatusText = message);
+            var result = await _cleanupEngine.ScanAsync(progress);
+            foreach (var group in result.Targets.GroupBy(target => target.Category))
+            {
+                var category = new CleanupCategoryViewModel(group.Key);
+                foreach (var target in group)
+                {
+                    var item = new CleanupItemViewModel(target);
+                    item.PropertyChanged += (_, _) => UpdateCleanupSelectionSummary();
+                    category.Items.Add(item);
+                }
+                CleanupCategories.Add(category);
+            }
+            CleanupSummary = $"Found {result.Targets.Count:N0} cleanup locations with about {FormatBytes(result.TotalBytes)} across {result.TotalFiles:N0} files.";
+            OnPropertyChanged(nameof(CleanupSummary));
+            UpdateCleanupSelectionSummary();
+            CurrentView = AppViewState.CleanupResults;
+            StatusText = result.Targets.Count == 0 ? "No files were found in the supported cleanup locations." : CleanupSummary;
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentView = AppViewState.Welcome;
+            StatusText = "Cleanup scan canceled.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Cleanup scan failed", ex);
+            CurrentView = AppViewState.Welcome;
+            StatusText = $"Cleanup scan failed: {ex.Message}";
+        }
+    }
+
+    private async Task ExecuteCleanupAsync()
+    {
+        var selected = CleanupCategories.SelectMany(category => category.Items)
+            .Where(item => item.IsSelected).Select(item => item.Model).ToArray();
+        if (selected.Length == 0)
+        {
+            StatusText = "Select at least one cleanup location.";
+            return;
+        }
+
+        long bytes = selected.Sum(target => target.SizeBytes);
+        bool clearsRecycleBin = selected.Any(target => target.IsIrreversible);
+        if (!IsDryRun)
+        {
+            string warning = $"Permanently delete about {FormatBytes(bytes)} across {selected.Length:N0} selected locations?\n\n" +
+                "Files in use or unavailable will be skipped. Close browsers before cleaning their caches." +
+                (clearsRecycleBin ? "\n\nEmptying the Recycle Bin cannot be undone." : string.Empty);
+            if (MessageBox.Show(warning, "Confirm cleanup", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+        }
+
+        CleanupActionTitle = IsDryRun ? "Simulating selected cleanup..." : "Cleaning selected locations...";
+        OnPropertyChanged(nameof(CleanupActionTitle));
+        CurrentView = AppViewState.CleanupExecuting;
+        StatusText = IsDryRun ? "Simulating selected cleanup..." : "Cleaning selected locations...";
+        try
+        {
+            var progress = new Progress<string>(message => StatusText = message);
+            var result = await _cleanupEngine.CleanAsync(selected, IsDryRun, progress);
+            await StartCleanupScanAsync();
+            StatusText = IsDryRun
+                ? $"Dry run: {result.Succeeded:N0} items totaling about {FormatBytes(result.BytesScheduled)} would be cleaned; no changes were made."
+                : $"Cleanup finished: {result.Succeeded:N0} items processed, {result.Failed:N0} skipped or failed, about {FormatBytes(result.BytesScheduled)} processed.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Cleanup execution failed", ex);
+            CurrentView = AppViewState.CleanupResults;
+            StatusText = $"Cleanup failed: {ex.Message}";
+        }
+    }
+
+    private void UpdateCleanupSelectionSummary()
+    {
+        var selected = CleanupCategories.SelectMany(category => category.Items).Where(item => item.IsSelected).ToArray();
+        SelectedCleanupSummary = $"{selected.Length:N0} locations selected · about {FormatBytes(selected.Sum(item => item.SizeBytes))}";
+        OnPropertyChanged(nameof(SelectedCleanupSummary));
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        string[] units = { "B", "KB", "MB", "GB", "TB" };
+        double size = Math.Max(0, bytes);
+        int unit = 0;
+        while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
+        return $"{size:0.##} {units[unit]}";
     }
 
     public async Task StartScanAsync()

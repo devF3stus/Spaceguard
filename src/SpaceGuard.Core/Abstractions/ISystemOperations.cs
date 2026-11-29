@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using SpaceGuard.Core.Models;
 
 namespace SpaceGuard.Core.Abstractions;
@@ -38,6 +39,10 @@ public interface ISystemOperations
     bool DirectoryExists(string path);
     bool FileExists(string path);
     IReadOnlyList<string> GetDirectoryFiles(string path);
+    IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default);
+    long GetRecycleBinSize();
+    bool DeleteFileForCleanup(string path);
+    bool EmptyRecycleBin();
     bool DeleteDirectorySafely(string path);
     bool DeleteFileSafely(string path);
     IReadOnlyList<string> GetStartMenuShortcuts();

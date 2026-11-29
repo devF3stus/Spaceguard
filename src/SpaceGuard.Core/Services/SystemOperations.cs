@@ -9,6 +9,7 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Common;
 using SpaceGuard.Core.Models;
@@ -20,6 +21,20 @@ namespace SpaceGuard.Core.Services;
 public class SystemOperations : ISystemOperations
 {
     private readonly ILoggerService _logger;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RecycleBinInfo
+    {
+        public uint Size;
+        public ulong SizeBytes;
+        public ulong FileCount;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBin(string? rootPath, ref RecycleBinInfo info);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBin(IntPtr owner, string? rootPath, uint flags);
 
     public SystemOperations(ILoggerService logger)
     {
@@ -954,6 +969,95 @@ public class SystemOperations : ISystemOperations
         {
             return Directory.GetFiles(path, "*.*", SearchOption.TopDirectoryOnly);
         }
+    }
+
+    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default)
+    {
+        var files = new List<FileSystemEntryInfo>();
+        if (!Directory.Exists(path)) return files;
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return files;
+        }
+        catch { return files; }
+
+        var pending = new Stack<string>();
+        pending.Push(path);
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string current = pending.Pop();
+            IEnumerable<string> entries;
+            try { entries = Directory.EnumerateFileSystemEntries(current).ToArray(); }
+            catch { continue; }
+
+            foreach (string entry in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    var attributes = File.GetAttributes(entry);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((attributes & FileAttributes.Directory) != 0)
+                    {
+                        pending.Push(entry);
+                    }
+                    else
+                    {
+                        files.Add(new FileSystemEntryInfo { Path = entry, SizeBytes = new FileInfo(entry).Length });
+                    }
+                }
+                catch
+                {
+                    // Locked or inaccessible entries are left untouched.
+                }
+            }
+        }
+        return files;
+    }
+
+    public long GetRecycleBinSize()
+    {
+        ulong total = 0;
+        foreach (string drive in DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => d.RootDirectory.FullName))
+        {
+            try
+            {
+                var info = new RecycleBinInfo { Size = (uint)Marshal.SizeOf<RecycleBinInfo>() };
+                if (SHQueryRecycleBin(drive, ref info) == 0)
+                    total = ulong.MaxValue - total < info.SizeBytes ? ulong.MaxValue : total + info.SizeBytes;
+            }
+            catch { }
+        }
+        return total > long.MaxValue ? long.MaxValue : (long)total;
+    }
+
+    public bool DeleteFileForCleanup(string path)
+    {
+        if (!File.Exists(path)) return true;
+        try
+        {
+            File.Delete(path);
+            _logger.LogAudit("CleanupDeleteFile", path, "Success", "Deleted known temporary/cache file");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning($"Could not delete cleanup file '{path}': {ex.Message}");
+            _logger.LogAudit("CleanupDeleteFile", path, "Failed", ex.Message);
+            return false;
+        }
+    }
+
+    public bool EmptyRecycleBin()
+    {
+        const uint noConfirmation = 0x00000001;
+        const uint noProgressUi = 0x00000002;
+        const uint noSound = 0x00000004;
+        int result = SHEmptyRecycleBin(IntPtr.Zero, null, noConfirmation | noProgressUi | noSound);
+        bool succeeded = result == 0;
+        _logger.LogAudit("EmptyRecycleBin", "All drives", succeeded ? "Success" : "Failed", $"Shell result: 0x{result:X8}");
+        return succeeded;
     }
 
     public bool DeleteDirectorySafely(string path)

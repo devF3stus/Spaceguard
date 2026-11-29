@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Models;
 
@@ -30,6 +31,9 @@ public class MockSystemOperations : ISystemOperations
     public List<string> DeletedRunKeys { get; } = new();
     public List<string> DeletedNativeHosts { get; } = new();
     public List<string> DeletedExtensions { get; } = new();
+    public List<string> CleanupDeletedFiles { get; } = new();
+    public bool RecycleBinEmptied { get; private set; }
+    public long RecycleBinSizeBytes { get; set; }
 
     public bool IsRunningAsAdministrator() => IsAdmin;
     public string GetOSVersionInfo() => OSVersion;
@@ -111,6 +115,18 @@ public class MockSystemOperations : ISystemOperations
             return list;
         return Array.Empty<string>();
     }
+
+    public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return DirectoriesWithFiles.TryGetValue(path, out var files)
+            ? files.Select(file => new FileSystemEntryInfo { Path = file, SizeBytes = 1024 }).ToArray()
+            : Array.Empty<FileSystemEntryInfo>();
+    }
+
+    public long GetRecycleBinSize() => RecycleBinSizeBytes;
+    public bool DeleteFileForCleanup(string path) { CleanupDeletedFiles.Add(path); return true; }
+    public bool EmptyRecycleBin() { RecycleBinEmptied = true; return true; }
 
     public bool DeleteDirectorySafely(string path)
     {

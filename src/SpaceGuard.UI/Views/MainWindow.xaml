@@ -107,7 +107,7 @@
 
                 <!-- Status indicators & Dry Run -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <CheckBox IsChecked="{Binding IsDryRun}" Content="Dry Run (Scan Only)" Foreground="#C9D1D9" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip="Simulates detection and removal without making any system changes" />
+                    <CheckBox IsChecked="{Binding IsDryRun}" Content="Dry run" Foreground="#C9D1D9" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip="Simulates cleanup and removal without making system changes" />
 
                     <!-- Admin Status Badge -->
                     <Border CornerRadius="12" Padding="12,5" Margin="0,0,8,0">
@@ -155,8 +155,8 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="640">
                     <Border Style="{StaticResource CardStyle}" Padding="32">
                         <StackPanel>
-                            <TextBlock Text="Clean &amp; Conservative Uninstaller" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,0,0,12" HorizontalAlignment="Center" />
-                            <TextBlock Text="This utility performs deep inspection and complete cleanup of Cold Turkey Blocker services, background watchdogs, scheduled tasks, browser native hosts, and remaining lock files."
+                            <TextBlock Text="SpaceGuard for Windows" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,0,0,12" HorizontalAlignment="Center" />
+                            <TextBlock Text="Review temporary files and browser caches, or run a verified deep removal of Cold Turkey Blocker components."
                                        TextWrapping="Wrap" FontSize="14" Foreground="#8B949E" LineHeight="20" TextAlignment="Center" Margin="0,0,0,24" />
 
                             <!-- Safety Guarantee Callout -->
@@ -169,7 +169,8 @@
                                 </StackPanel>
                             </Border>
 
-                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="🔍 Scan for Cold Turkey" Command="{Binding ScanCommand}" HorizontalAlignment="Center" MinWidth="220" Margin="0,0,0,12" />
+                            <Button Style="{StaticResource PrimaryButtonStyle}" Content="🧹 Scan temporary files and caches" Command="{Binding StartCleanupScanCommand}" HorizontalAlignment="Center" MinWidth="280" Margin="0,0,0,10" />
+                            <Button Style="{StaticResource SecondaryButtonStyle}" Content="🔍 Scan for Cold Turkey" Command="{Binding ScanCommand}" HorizontalAlignment="Center" MinWidth="220" Margin="0,0,0,12" />
                             <Button Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" HorizontalAlignment="Center" MinWidth="160" />
                         </StackPanel>
                     </Border>
@@ -505,7 +506,109 @@
 
         </Grid>
 
-        <!-- FOOTER STATUS BAR -->
+            <!-- MEDIUM CLEANUP SCANNING VIEW -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="CleanupScanning">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="CleanupExecuting">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="480">
+                    <TextBlock Text="{Binding CleanupActionTitle}" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                    <ProgressBar IsIndeterminate="True" Height="8" Margin="0,0,0,16" Foreground="#58A6FF" Background="#21262D" BorderThickness="0" />
+                    <TextBlock Text="{Binding StatusText}" Foreground="#8B949E" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+            </Grid>
+
+            <!-- MEDIUM CLEANUP REVIEW VIEW -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="CleanupResults">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Review temporary files and caches" FontSize="20" FontWeight="Bold" Foreground="#F0F6FC" />
+                        <TextBlock Text="{Binding CleanupSummary}" Foreground="#8B949E" Margin="0,5,0,0" />
+                        <TextBlock Text="Selected files are permanently deleted. Browser files in use are skipped. System locations and the Recycle Bin are opt-in." Foreground="#D29922" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" />
+                    </StackPanel>
+                </Border>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding CleanupCategories}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <Border Background="#21262D" Padding="14,9" CornerRadius="8,8,0,0">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#F0F6FC" />
+                                        </Border>
+                                        <ItemsControl ItemsSource="{Binding Items}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="12,10">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Foreground="#C9D1D9">
+                                                                <StackPanel>
+                                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" Foreground="#F0F6FC" />
+                                                                    <TextBlock Text="{Binding Path}" FontSize="11" Foreground="#8B949E" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                                    <TextBlock Text="{Binding Notice}" FontSize="11" Foreground="#D29922" />
+                                                                </StackPanel>
+                                                            </CheckBox>
+                                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                                                                <TextBlock Text="{Binding SizeDisplay}" HorizontalAlignment="Right" FontWeight="Bold" Foreground="#58A6FF" />
+                                                                <TextBlock Text="{Binding FileCountDisplay}" HorizontalAlignment="Right" FontSize="11" Foreground="#8B949E" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Rescan" Command="{Binding StartCleanupScanCommand}" Margin="0,0,10,0" />
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedCleanupSummary}" Foreground="#8B949E" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <Button Style="{StaticResource DangerButtonStyle}" Content="Clean selected" Command="{Binding ExecuteCleanupCommand}" MinWidth="150" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- FOOTER STATUS BAR -->
         <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="0,1,0,0" Padding="16,8">
             <Grid>
                 <Grid.ColumnDefinitions>
