@@ -13,6 +13,8 @@ using SpaceGuard.Core.Features;
 using SpaceGuard.Core.Models;
 using SpaceGuard.Core.Services;
 using SpaceGuard.UI.Helpers;
+using SpaceGuard.UI.Services;
+using SpaceGuard.UI.Views;
 
 namespace SpaceGuard.UI.ViewModels;
 
@@ -43,6 +45,9 @@ public class MainViewModel : ViewModelBase
     private readonly IDuplicateScanner _duplicateScanner;
     private readonly IStorageAnalyzer _storageAnalyzer;
     private readonly ILoggerService _logger;
+    private readonly UpdateService _updateService;
+    private UpdateRelease? _availableUpdate;
+    private string _updateStatus = "Update check has not run yet.";
 
     private AppViewState _currentView = AppViewState.Welcome;
     private bool _isAdmin;
@@ -159,6 +164,15 @@ public class MainViewModel : ViewModelBase
     public string EligibleSelectionSummary { get; private set; } = "0 verified items selected";
     public string DuplicateResultSummary { get; private set; } = "Choose one or more folders to scan.";
     public string StorageResultSummary { get; private set; } = "Choose one or more folders to analyze.";
+    public string CurrentAppVersion => _updateService.CurrentVersion;
+    public string UpdateBadgeText => _availableUpdate is null ? "Update available" : $"Update available · {_availableUpdate.Version}";
+    public bool IsUpdateAvailable => _availableUpdate is not null;
+    public string UpdateStatus
+    {
+        get => _updateStatus;
+        private set => SetProperty(ref _updateStatus, value);
+    }
+    public event Action<UpdateRelease>? UpdatePromptRequested;
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -185,6 +199,8 @@ public class MainViewModel : ViewModelBase
     public ICommand StartStorageScanCommand { get; }
     public ICommand CancelStorageScanCommand { get; }
     public ICommand ReturnStorageSetupCommand { get; }
+    public ICommand CheckForUpdatesCommand { get; }
+    public ICommand ShowUpdatePromptCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
@@ -192,7 +208,8 @@ public class MainViewModel : ViewModelBase
         ICleanupEngine cleanupEngine,
         IDuplicateScanner duplicateScanner,
         IStorageAnalyzer storageAnalyzer,
-        ILoggerService logger)
+        ILoggerService logger,
+        UpdateService updateService)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
@@ -201,6 +218,7 @@ public class MainViewModel : ViewModelBase
         _duplicateScanner = duplicateScanner;
         _storageAnalyzer = storageAnalyzer;
         _logger = logger;
+        _updateService = updateService;
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
 
@@ -246,6 +264,41 @@ public class MainViewModel : ViewModelBase
         StartStorageScanCommand = new RelayCommand(async () => await StartStorageScanAsync());
         CancelStorageScanCommand = new RelayCommand(() => _storageCancellation?.Cancel());
         ReturnStorageSetupCommand = new RelayCommand(() => CurrentView = AppViewState.StorageSetup);
+        CheckForUpdatesCommand = new RelayCommand(async () => await CheckForUpdatesAsync(force: true));
+        ShowUpdatePromptCommand = new RelayCommand(() =>
+        {
+            if (_availableUpdate is not null) UpdatePromptRequested?.Invoke(_availableUpdate);
+        }, () => _availableUpdate is not null);
+    }
+
+    public async Task CheckForUpdatesAsync(bool force = false)
+    {
+        try
+        {
+            if (force) UpdateStatus = "Checking for updates…";
+            var release = await Task.Run(() => _updateService.CheckAsync(force));
+            _availableUpdate = release;
+            OnPropertyChanged(nameof(IsUpdateAvailable));
+            OnPropertyChanged(nameof(UpdateBadgeText));
+            CommandManager.InvalidateRequerySuggested();
+            if (release is null)
+            {
+                UpdateStatus = _updateService.LastCheckHadError
+                    ? "Could not check for updates. You can try again later."
+                    : force ? "You’re up to date." : "No update is available.";
+                if (force && !_updateService.LastCheckHadError)
+                    MessageBox.Show("You’re using the latest version of SpaceGuard.", "SpaceGuard updates", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            UpdateStatus = $"Version {release.Version} is ready to install.";
+            UpdatePromptRequested?.Invoke(release);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Update check failed.", ex);
+            UpdateStatus = "Could not check for updates. You can try again later.";
+        }
     }
 
     public Task StartCleanupScanAsync() => StartCleanupScanAsync(CleanupLevel.Medium);

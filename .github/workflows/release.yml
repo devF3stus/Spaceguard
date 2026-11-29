@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to build and publish (for example v1.0.0)
+        required: true
+        type: string
+
+# This release-only permission is used to create a GitHub Release and upload its assets.
+# CI remains contents: read and cannot publish or modify repository content.
+permissions:
+  contents: write
+
+jobs:
+  build-and-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Set up .NET SDKs
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Determine release version
+        shell: pwsh
+        run: |
+          $tag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if ($tag -notmatch '^v(?<version>\d+\.\d+\.\d+)$') { throw "Expected a version tag like v1.2.3, got '$tag'." }
+          "RELEASE_TAG=$tag" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "RELEASE_VERSION=$($Matches.version)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Restore, build, and test
+        shell: pwsh
+        run: |
+          dotnet restore SpaceGuard.slnx
+          if ($LASTEXITCODE -ne 0) { throw 'Restore failed.' }
+          dotnet build SpaceGuard.slnx -c Release --no-restore -p:Version=$env:RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+          dotnet test tests/SpaceGuard.Tests/SpaceGuard.Tests.csproj -c Release --no-build
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+
+      - name: Publish portable self-contained EXE
+        shell: pwsh
+        run: >
+          dotnet publish src/SpaceGuard.UI/SpaceGuard.UI.csproj -c Release -r win-x64
+          -p:SelfContained=true -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$env:RELEASE_VERSION
+          -o build/release
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Compile per-user installer
+        shell: pwsh
+        run: |
+          $iscc = if (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe') { 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' } else { 'C:\Program Files\Inno Setup 6\ISCC.exe' }
+          if (-not (Test-Path $iscc)) { throw 'ISCC.exe was not installed.' }
+          & $iscc "/DMyAppVersion=$env:RELEASE_VERSION" installer/SpaceGuard.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
+
+      - name: Create SHA256 files
+        shell: pwsh
+        run: |
+          foreach ($file in @('build/release/SpaceGuard.exe', 'build/installer/SpaceGuard-Setup.exe')) {
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path -Leaf $file)" | Set-Content -LiteralPath "$file.sha256" -NoNewline
+          }
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          generate_release_notes: true
+          files: |
+            build/release/SpaceGuard.exe
+            build/release/SpaceGuard.exe.sha256
+            build/installer/SpaceGuard-Setup.exe
+            build/installer/SpaceGuard-Setup.exe.sha256

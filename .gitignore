@@ -5,6 +5,7 @@ out/
 
 # ---- Published release executables (build them with build\build.ps1) ----
 build/release/
+build/installer/
 
 # ---- Test results ----
 TestResults/

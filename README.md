@@ -25,7 +25,11 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 10. [Roadmap](#10-roadmap)
 11. [Testing](#11-testing)
 12. [Project Structure](#12-project-structure)
-13. [License](#13-license)
+13. [Download & Install](#13-download--install)
+14. [Compatibility](#14-compatibility)
+15. [Updates](#15-updates)
+16. [Uninstall](#16-uninstall)
+17. [License](#17-license)
 
 ---
 
@@ -43,6 +47,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Three-way home screen with category-based review | ✅ Implemented |
 | Exact duplicate grouping for photos and general files | ✅ Implemented in the GUI |
 | Storage analysis (largest folders and files) | ✅ Implemented in the GUI |
+| Installer, icon, and prompted auto-update | ✅ Implemented; release assets are produced by the tag workflow |
 
 **Naming:** as of Phase 1 the solution, projects, namespaces and executable are all named `SpaceGuard`. The built executable is `SpaceGuard.exe`.
 
@@ -50,7 +55,9 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 
 ## 2. Quick Start
 
-**Just want Cold Turkey gone? Do this:**
+**Want the desktop app?** Install it from [GitHub Releases](https://github.com/devF3stus/Spaceguard/releases), then launch SpaceGuard from the Start Menu. For a source build, use the steps in [Build From Source](#4-option-b--build-from-source).
+
+**Just want Cold Turkey gone?**
 
 ```powershell
 git clone <repository-url>
@@ -69,15 +76,15 @@ Prefer not to build? Use [Option A](#3-option-a--run-the-prebuilt-executable).
 
 ## 3. Option A — Run the Prebuilt Executable
 
-If a release build is attached to a GitHub release, download it and run it:
+For the installed app, see [Download & Install](#13-download--install). To use the portable build:
 
-1. Download the executable from the **Releases** page.
-2. Right-click it → **Run as administrator** (or double-click and accept the UAC prompt).
+1. Download `SpaceGuard.exe` from the [Releases](https://github.com/devF3stus/Spaceguard/releases) page.
+2. Keep it in a folder you can find and launch it. The app may request administrator access for removal tasks.
 3. Press **🔍 Scan for Cold Turkey**.
 
 No .NET installation is required.
 
-> ⚠️ **SmartScreen.** The EXE is unsigned, so Windows SmartScreen may show *"Windows protected your PC"*. Click **More info → Run anyway**. If Defender flags it, that is a false positive on an unsigned binary — you can verify the source by building it yourself with Option B.
+> **SmartScreen.** The executable is unsigned, so Windows may show a warning. Only continue when you obtained the file from the project's Releases page, or build it yourself from source.
 
 **No Cold Turkey installed?** The scan reports nothing and changes nothing. Scanning is completely read-only.
 
@@ -373,6 +380,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ✅ Done |
 | **6** | Duplicate file grouping (photos and general files), read-only exact matching | ✅ Done |
 | **7** | Storage analysis (largest folders and files), read-only | ✅ Done |
+| **8** | Blue-S icon, per-user installer, prompted GitHub Releases updates, release workflow | ✅ Implemented; first release awaits a version tag |
 
 ### Cleaning levels
 
@@ -419,7 +427,14 @@ spaceguard/
 │
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                           # build + test + PR change summary
+│       ├── ci.yml                           # build + test + PR change summary
+│       └── release.yml                      # tag builds, packages, and publishes release assets
+│
+├── assets/
+│   └── SpaceGuard.ico                       # multi-resolution blue S application icon
+│
+├── installer/
+│   └── SpaceGuard.iss                       # per-user Inno Setup installer definition
 │
 ├── src/
 │   ├── SpaceGuard.Core/                     # All logic — no UI dependencies
@@ -439,16 +454,19 @@ spaceguard/
 │   │
 │   └── SpaceGuard.UI/                       # WPF presentation layer
 │       ├── ViewModels/                      # MVVM: grouped component, cleanup, duplicate and storage review
-│       ├── Views/                           # MainWindow (all screens)
 │       ├── Helpers/                         # ElevationHelper (UAC relaunch)
 │       ├── Converters/                      # Confidence/status → colour
+│       ├── Services/                        # GitHub release update check and SHA256 installer verification
+│       ├── Views/                           # MainWindow (all screens) + prompted update dialog
 │       └── App.xaml.cs                      # GUI + CLI entry point
 │
 ├── tests/
 │   └── SpaceGuard.Tests/                    # 14 xUnit tests + MockSystemOperations
 │
 ├── build/
-│   └── build.ps1                            # test → build → publish single-file EXE
+│   ├── build.ps1                            # test → build → publish single-file EXE
+│   ├── release/                             # generated portable release output (gitignored)
+│   └── installer/                           # generated setup executable (gitignored)
 │
 ├── SpaceGuard.slnx                           # Solution
 ├── LICENSE                                  # MIT
@@ -461,6 +479,32 @@ spaceguard/
 
 ---
 
-## 13. License
+## 13. Download & Install
+
+Download **SpaceGuard-Setup.exe** from the [GitHub Releases](https://github.com/devF3stus/Spaceguard/releases) page and run it. The installer is per-user and installs to `%LOCALAPPDATA%\Programs\SpaceGuard`; administrator rights are not needed to install or update the app. A desktop shortcut is optional in the installer, and a Start Menu shortcut is created by default.
+
+Windows SmartScreen may show a warning because release installers are not currently code-signed. Confirm the publisher/source and choose **Run anyway** only if you downloaded it from the project's Releases page. SpaceGuard may ask for administrator rights when launched because its verified software-removal actions need elevated access; cleanup, duplicate scanning, and storage analysis can be used without elevation.
+
+The portable `SpaceGuard.exe` is also available on each release. It does not install shortcuts; keep it in a folder you can find again.
+
+## 14. Compatibility
+
+- Windows 10 version 1607 or later, and Windows 11.
+- 64-bit x64 Windows only. ARM64, macOS, and Linux are not supported.
+- The release executable is self-contained, so the .NET runtime does not need to be installed.
+- Building from source requires the .NET 8 SDK (the repository CI also installs .NET 10).
+- Administrator access is needed for some verified removal operations, not for per-user installation or updates.
+
+## 15. Updates
+
+SpaceGuard checks GitHub Releases once per day and prompts when a newer version is available. The prompt includes the release notes. **Update now** downloads the per-user installer, verifies its SHA256 checksum, then applies the verified update silently when SpaceGuard closes. Choose **Later** to defer it. Use **Check for updates** in the footer to check manually. The last check and available release are cached under `%LOCALAPPDATA%\SpaceGuard\update-check.json`; a GitHub rate limit falls back to that cached result.
+
+The updater only installs the `SpaceGuard-Setup.exe` release asset and refuses to proceed if the matching `.sha256` file is missing or does not match. The release workflow creates the installer and portable executable on version tags; it has `contents: write` only because it must create a GitHub Release and upload assets. The normal CI workflow remains read-only.
+
+## 16. Uninstall
+
+For the installed app, open **Windows Settings → Apps → Installed apps**, select **SpaceGuard**, and choose **Uninstall**. For the portable version, close SpaceGuard and delete the folder containing `SpaceGuard.exe`. The app's audit log and update-check cache are kept under `%LOCALAPPDATA%\SpaceGuard` after uninstall.
+
+## 17. License
 
 MIT — see [LICENSE](LICENSE).

@@ -1024,9 +1024,13 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding StatusText}" Foreground="#8B949E" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Text="Windows 10/11 x64" Foreground="#8B949E" FontSize="11" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding UpdateStatus}" Foreground="#8B949E" FontSize="11" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="2" Content="{Binding UpdateBadgeText}" Command="{Binding ShowUpdatePromptCommand}" Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}" Padding="10,4" Margin="4,0" Background="#1F3A5F" Foreground="#79C0FF" BorderThickness="0" />
+                <Button Grid.Column="3" Content="Check for updates" Command="{Binding CheckForUpdatesCommand}" Padding="10,4" Margin="4,0" Background="#21262D" Foreground="#C9D1D9" BorderBrush="#30363D" />
             </Grid>
         </Border>
     </Grid>
