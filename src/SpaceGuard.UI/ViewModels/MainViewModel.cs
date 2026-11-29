@@ -29,7 +29,10 @@ public enum AppViewState
     CleanupResults,
     DuplicateSetup,
     DuplicateScanning,
-    DuplicateResults
+    DuplicateResults,
+    StorageSetup,
+    StorageScanning,
+    StorageResults
 }
 
 public class MainViewModel : ViewModelBase
@@ -38,6 +41,7 @@ public class MainViewModel : ViewModelBase
     private readonly FeatureRegistry _featureRegistry;
     private readonly ICleanupEngine _cleanupEngine;
     private readonly IDuplicateScanner _duplicateScanner;
+    private readonly IStorageAnalyzer _storageAnalyzer;
     private readonly ILoggerService _logger;
 
     private AppViewState _currentView = AppViewState.Welcome;
@@ -54,6 +58,7 @@ public class MainViewModel : ViewModelBase
     private ISpaceGuardFeature _selectedFeature;
     private CancellationTokenSource? _cleanupCancellation;
     private CancellationTokenSource? _duplicateCancellation;
+    private CancellationTokenSource? _storageCancellation;
     private CleanupLevel _activeCleanupLevel = CleanupLevel.Medium;
 
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
@@ -63,6 +68,9 @@ public class MainViewModel : ViewModelBase
     public ObservableCollection<CleanupCategoryViewModel> CleanupCategories { get; } = new();
     public ObservableCollection<DuplicateRootViewModel> DuplicateRoots { get; } = new();
     public ObservableCollection<DuplicateCategoryViewModel> DuplicateCategories { get; } = new();
+    public ObservableCollection<StorageRootViewModel> StorageRoots { get; } = new();
+    public ObservableCollection<StorageEntryViewModel> LargestFolders { get; } = new();
+    public ObservableCollection<StorageEntryViewModel> LargestFiles { get; } = new();
 
     public AppViewState CurrentView
     {
@@ -150,6 +158,7 @@ public class MainViewModel : ViewModelBase
     public string CleanupReviewTitle { get; private set; } = "Review temporary files and caches";
     public string EligibleSelectionSummary { get; private set; } = "0 verified items selected";
     public string DuplicateResultSummary { get; private set; } = "Choose one or more folders to scan.";
+    public string StorageResultSummary { get; private set; } = "Choose one or more folders to analyze.";
 
     public ICommand ScanCommand { get; }
     public ICommand ShowConfirmationCommand { get; }
@@ -170,12 +179,19 @@ public class MainViewModel : ViewModelBase
     public ICommand StartDuplicateScanCommand { get; }
     public ICommand CancelDuplicateScanCommand { get; }
     public ICommand ReturnDuplicateSetupCommand { get; }
+    public ICommand OpenStorageSetupCommand { get; }
+    public ICommand AddStorageRootCommand { get; }
+    public ICommand RemoveStorageRootCommand { get; }
+    public ICommand StartStorageScanCommand { get; }
+    public ICommand CancelStorageScanCommand { get; }
+    public ICommand ReturnStorageSetupCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
         FeatureRegistry featureRegistry,
         ICleanupEngine cleanupEngine,
         IDuplicateScanner duplicateScanner,
+        IStorageAnalyzer storageAnalyzer,
         ILoggerService logger)
     {
         _systemOperations = systemOperations;
@@ -183,6 +199,7 @@ public class MainViewModel : ViewModelBase
         _selectedFeature = featureRegistry.Features[0];
         _cleanupEngine = cleanupEngine;
         _duplicateScanner = duplicateScanner;
+        _storageAnalyzer = storageAnalyzer;
         _logger = logger;
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
@@ -220,6 +237,15 @@ public class MainViewModel : ViewModelBase
         StartDuplicateScanCommand = new RelayCommand(async () => await StartDuplicateScanAsync());
         CancelDuplicateScanCommand = new RelayCommand(() => _duplicateCancellation?.Cancel());
         ReturnDuplicateSetupCommand = new RelayCommand(() => CurrentView = AppViewState.DuplicateSetup);
+        OpenStorageSetupCommand = new RelayCommand(() => CurrentView = AppViewState.StorageSetup);
+        AddStorageRootCommand = new RelayCommand(AddStorageRoot);
+        RemoveStorageRootCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is StorageRootViewModel root) StorageRoots.Remove(root);
+        });
+        StartStorageScanCommand = new RelayCommand(async () => await StartStorageScanAsync());
+        CancelStorageScanCommand = new RelayCommand(() => _storageCancellation?.Cancel());
+        ReturnStorageSetupCommand = new RelayCommand(() => CurrentView = AppViewState.StorageSetup);
     }
 
     public Task StartCleanupScanAsync() => StartCleanupScanAsync(CleanupLevel.Medium);
@@ -424,6 +450,72 @@ public class MainViewModel : ViewModelBase
         {
             _duplicateCancellation?.Dispose();
             _duplicateCancellation = null;
+        }
+    }
+
+    private void AddStorageRoot()
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose a folder for storage analysis",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.FolderName)) return;
+
+        string path = Path.GetFullPath(dialog.FolderName);
+        if (!Directory.Exists(path)) return;
+        if (StorageRoots.Any(root => string.Equals(root.Path, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            StatusText = "That folder is already in the analysis list.";
+            return;
+        }
+        StorageRoots.Add(new StorageRootViewModel(path));
+        StatusText = $"Added folder: {path}";
+    }
+
+    private async Task StartStorageScanAsync()
+    {
+        string[] roots = StorageRoots.Where(root => root.IsIncluded).Select(root => root.Path).ToArray();
+        if (roots.Length == 0)
+        {
+            StatusText = "Add and select at least one folder to analyze.";
+            return;
+        }
+
+        LargestFolders.Clear();
+        LargestFiles.Clear();
+        StorageResultSummary = "Analyzing selected folders...";
+        OnPropertyChanged(nameof(StorageResultSummary));
+        CurrentView = AppViewState.StorageScanning;
+        StatusText = "Indexing selected folders...";
+        _storageCancellation?.Dispose();
+        _storageCancellation = new CancellationTokenSource();
+        try
+        {
+            var progress = new Progress<string>(message => StatusText = message);
+            var result = await _storageAnalyzer.AnalyzeAsync(roots, progress, _storageCancellation.Token);
+            foreach (var folder in result.LargestFolders) LargestFolders.Add(new StorageEntryViewModel(folder, isFile: false));
+            foreach (var file in result.LargestFiles) LargestFiles.Add(new StorageEntryViewModel(file, isFile: true));
+            StorageResultSummary = $"Analyzed {result.FilesScanned:N0} files in {result.Roots.Count:N0} folders. Total size: {FormatBytes(result.TotalBytes)}. Showing the 100 largest entries in each list.";
+            OnPropertyChanged(nameof(StorageResultSummary));
+            CurrentView = AppViewState.StorageResults;
+            StatusText = "Storage analysis finished. No files were changed.";
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentView = AppViewState.StorageSetup;
+            StatusText = "Storage analysis canceled. No files were changed.";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Storage analysis failed", ex);
+            CurrentView = AppViewState.StorageSetup;
+            StatusText = $"Storage analysis failed: {ex.Message}";
+        }
+        finally
+        {
+            _storageCancellation?.Dispose();
+            _storageCancellation = null;
         }
     }
 

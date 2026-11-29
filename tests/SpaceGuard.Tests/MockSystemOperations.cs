@@ -125,6 +125,10 @@ public class MockSystemOperations : ISystemOperations
             ? files.Select(file => new FileSystemEntryInfo { Path = file, SizeBytes = 1024, LastWriteTimeUtc = DateTime.UtcNow.AddDays(-60) }).ToArray()
             : Array.Empty<FileSystemEntryInfo>();
     }
+    public IEnumerable<FileSystemEntryInfo> EnumerateFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
+    {
+        foreach (var file in GetFilesRecursively(path, cancellationToken, progress)) yield return file;
+    }
     public Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

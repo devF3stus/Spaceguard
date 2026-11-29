@@ -20,12 +20,13 @@ public partial class MainWindow : Window
         var verification = new VerificationEngine(sysOps, verifier, logger);
         var cleanup = new CleanupEngine(sysOps, logger);
         var duplicateScanner = new DuplicateScanner(sysOps);
+        var storageAnalyzer = new StorageAnalyzer(sysOps);
         var featureRegistry = new FeatureRegistry(new ISpaceGuardFeature[]
         {
             new ColdTurkeyFeature(detection, removal, verification)
         });
 
-        var viewModel = new MainViewModel(sysOps, featureRegistry, cleanup, duplicateScanner, logger);
+        var viewModel = new MainViewModel(sysOps, featureRegistry, cleanup, duplicateScanner, storageAnalyzer, logger);
         DataContext = viewModel;
     }
 }

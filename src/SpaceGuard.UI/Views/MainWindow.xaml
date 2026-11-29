@@ -209,6 +209,7 @@
                     </Border>
                     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Find exact duplicates · read only" Command="{Binding OpenDuplicateSetupCommand}" Margin="0,0,10,0" MinWidth="230" />
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Analyze storage · read only" Command="{Binding OpenStorageSetupCommand}" Margin="0,0,10,0" MinWidth="220" />
                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Open Audit Log" Command="{Binding OpenLogCommand}" MinWidth="160" />
                     </StackPanel>
                 </Grid>
@@ -819,6 +820,200 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" Margin="0,0,10,0" MinWidth="100" />
                         <Button Style="{StaticResource PrimaryButtonStyle}" Content="Scan again" Command="{Binding StartDuplicateScanCommand}" MinWidth="130" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- STORAGE ANALYSIS SETUP -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="StorageSetup">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Analyze storage" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" />
+                        <TextBlock Text="Choose folders to measure. SpaceGuard will list the largest folders and files without changing anything." TextWrapping="Wrap" Foreground="#8B949E" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="#21262D" Padding="12,8" CornerRadius="8,8,0,0">
+                            <DockPanel>
+                                <TextBlock Text="Folders to analyze" FontWeight="SemiBold" Foreground="#F0F6FC" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="Add folder" Command="{Binding AddStorageRootCommand}" Padding="12,5" />
+                            </DockPanel>
+                        </Border>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding StorageRoots}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="12,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding IsIncluded, Mode=TwoWay}" VerticalAlignment="Center" Foreground="#C9D1D9">
+                                                    <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                </CheckBox>
+                                                <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Remove" Command="{Binding DataContext.RemoveStorageRootCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Padding="10,5" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" HorizontalAlignment="Left" MinWidth="100" />
+                    <Button Grid.Column="1" Style="{StaticResource PrimaryButtonStyle}" Content="Analyze selected folders" Command="{Binding StartStorageScanCommand}" MinWidth="210" />
+                </Grid>
+            </Grid>
+
+            <!-- STORAGE ANALYSIS PROGRESS -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="StorageScanning">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="520">
+                    <TextBlock Text="Analyzing selected folders..." FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                    <ProgressBar IsIndeterminate="True" Height="8" Margin="0,0,0,16" Foreground="#58A6FF" Background="#21262D" BorderThickness="0" />
+                    <TextBlock Text="{Binding StatusText}" Foreground="#8B949E" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancel analysis" Command="{Binding CancelStorageScanCommand}" HorizontalAlignment="Center" Margin="0,16,0,0" MinWidth="120" />
+                </StackPanel>
+            </Grid>
+
+            <!-- STORAGE ANALYSIS RESULTS -->
+            <Grid Grid.Row="1" Margin="24">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CurrentView}" Value="StorageResults">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Storage overview" FontSize="21" FontWeight="Bold" Foreground="#F0F6FC" />
+                        <TextBlock Text="{Binding StorageResultSummary}" Foreground="#58A6FF" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <TextBlock Text="Analysis is read-only. Select folders again to inspect a different area." Foreground="#8B949E" FontSize="12" Margin="0,5,0,0" />
+                    </StackPanel>
+                </Border>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="0" Margin="0,0,8,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#21262D" Padding="12,9" CornerRadius="8,8,0,0">
+                                <TextBlock Text="Largest folders" FontWeight="Bold" Foreground="#F0F6FC" />
+                            </Border>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding LargestFolders}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="10,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Path}" Foreground="#E6EDF3" TextWrapping="Wrap" ToolTip="{Binding Path}" />
+                                                        <TextBlock Text="{Binding Details}" Foreground="#8B949E" FontSize="11" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding SizeDisplay}" Foreground="#58A6FF" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource CardStyle}" Padding="0" Margin="8,0,0,0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#21262D" Padding="12,9" CornerRadius="8,8,0,0">
+                                <TextBlock Text="Largest files" FontWeight="Bold" Foreground="#F0F6FC" />
+                            </Border>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding LargestFiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="10,8">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Path}" Foreground="#E6EDF3" TextWrapping="Wrap" ToolTip="{Binding Path}" />
+                                                        <TextBlock Text="{Binding Details}" Foreground="#8B949E" FontSize="11" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding SizeDisplay}" Foreground="#58A6FF" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+                </Grid>
+                <Grid Grid.Row="2" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Folders" Command="{Binding ReturnStorageSetupCommand}" HorizontalAlignment="Left" MinWidth="100" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" Margin="0,0,10,0" MinWidth="100" />
+                        <Button Style="{StaticResource PrimaryButtonStyle}" Content="Analyze again" Command="{Binding StartStorageScanCommand}" MinWidth="140" />
                     </StackPanel>
                 </Grid>
             </Grid>

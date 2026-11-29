@@ -974,14 +974,16 @@ public class SystemOperations : ISystemOperations
     }
 
     public IReadOnlyList<FileSystemEntryInfo> GetFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
+        => EnumerateFilesRecursively(path, cancellationToken, progress).ToArray();
+
+    public IEnumerable<FileSystemEntryInfo> EnumerateFilesRecursively(string path, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
     {
-        var files = new List<FileSystemEntryInfo>();
-        if (!Directory.Exists(path)) return files;
+        if (!Directory.Exists(path)) yield break;
         try
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return files;
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) yield break;
         }
-        catch { return files; }
+        catch { yield break; }
 
         var pending = new Stack<string>();
         pending.Push(path);
@@ -997,6 +999,7 @@ public class SystemOperations : ISystemOperations
             foreach (string entry in entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                FileSystemEntryInfo? discoveredFile = null;
                 try
                 {
                     if (++visited % 1000 == 0) progress?.Report($"Indexed {visited:N0} files and folders under {path}...");
@@ -1009,16 +1012,16 @@ public class SystemOperations : ISystemOperations
                     else
                     {
                         var info = new FileInfo(entry);
-                        files.Add(new FileSystemEntryInfo { Path = entry, SizeBytes = info.Length, LastWriteTimeUtc = info.LastWriteTimeUtc });
+                        discoveredFile = new FileSystemEntryInfo { Path = entry, SizeBytes = info.Length, LastWriteTimeUtc = info.LastWriteTimeUtc };
                     }
                 }
                 catch
                 {
                     // Locked or inaccessible entries are left untouched.
                 }
+                if (discoveredFile != null) yield return discoveredFile;
             }
         }
-        return files;
     }
 
     public async Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken = default)

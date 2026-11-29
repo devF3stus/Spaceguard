@@ -7,7 +7,7 @@ A Windows recovery and disk-space tool. SpaceGuard does two jobs:
 
 Both jobs share one safety model: nothing is deleted unless SpaceGuard can positively prove what it is.
 
-> **Project status:** SpaceGuard provides reviewed medium/deep cleanup, exact duplicate analysis, and verified Cold Turkey removal in the Windows desktop app. Storage analysis is still planned.
+> **Project status:** SpaceGuard provides reviewed medium/deep cleanup, read-only duplicate and storage analysis, and verified Cold Turkey removal in the Windows desktop app.
 
 ---
 
@@ -42,7 +42,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Verified-ownership safety model | ✅ Implemented, tested |
 | Three-way home screen with category-based review | ✅ Implemented |
 | Exact duplicate grouping for photos and general files | ✅ Implemented in the GUI |
-| Storage analysis | 🚧 Planned — later phase |
+| Storage analysis (largest folders and files) | ✅ Implemented in the GUI |
 
 **Naming:** as of Phase 1 the solution, projects, namespaces and executable are all named `SpaceGuard`. The built executable is `SpaceGuard.exe`.
 
@@ -142,12 +142,13 @@ dotnet run --project src\SpaceGuard.UI -c Release
 .\build\release\SpaceGuard.exe
 ```
 
-The home screen offers three cleanup/removal modes and a separate read-only duplicate scan:
+The home screen offers three cleanup/removal modes and two read-only analysis tools:
 
 - **Medium** — review known temporary/cache locations grouped by category, inspect paths and estimated sizes, adjust checkboxes, then clean or run a dry run.
 - **Deep** — scan Medium targets plus common project folders for `node_modules`, package-manager caches, old installers in Downloads, and `Windows.old`.
 - **Cold Turkey Blocker** — inspect verified components and choose high-confidence items by category before removal.
 - **Find exact duplicates** — choose folders, compare same-size files with SHA-256, group exact matches, and mark a copy to keep. This scan never deletes or modifies files.
+- **Analyze storage** — choose folders and view the 100 largest folders and files without changing them.
 
 The Cold Turkey flow:
 
@@ -186,6 +187,10 @@ Deep scans also include npm, pnpm, Yarn, NuGet and pip cache locations; `node_mo
 ### Duplicate scan
 
 Choose one or more folders to scan. SpaceGuard groups files only when both their size and SHA-256 content hash match, and labels image-only groups as Photos. Each group displays every full path and lets you mark a copy to keep for your review. This choice is temporary and does not delete or modify any file. Near-duplicate image matching is not included.
+
+### Storage analysis
+
+Choose one or more folders and SpaceGuard calculates aggregate sizes for each folder and individual files. Results show the 100 largest folders and files, their full paths, and file counts for folders. Analysis streams through the selected trees in the background, reports progress, and can be canceled. It is read-only and does not delete or modify files.
 
 **Administrator** — removal needs elevation to stop services, delete scheduled tasks, and clear `Program Files`. Scanning works without it. The header shows your privilege level and offers **Relaunch as Admin**.
 
@@ -316,6 +321,7 @@ if (IsUnderProtectedSystemDirectory(binaryExe) ||
 - **Dry run first.** Simulate the entire operation before committing.
 - **Full audit trail.** Every action is logged with target, result, and detail.
 - **Duplicate scans are read-only.** They hash selected files to find exact matches and never alter or delete them.
+- **Storage analysis is read-only.** It only inventories paths you selected; it never changes their contents.
 
 The cleanup engine uses a separate allowlist of known cache and temporary locations. It skips reparse points, rechecks the reviewed file list before deletion, leaves locked files in place, and does not change file attributes to force deletion. System-wide folders and Recycle Bin emptying are unchecked by default. Emptying the Recycle Bin is permanent and requires explicit selection and confirmation.
 
@@ -366,7 +372,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, old installers, `Windows.old` | ✅ Done |
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ✅ Done |
 | **6** | Duplicate file grouping (photos and general files), read-only exact matching | ✅ Done |
-| **7** | Storage analysis (largest folders and files) | ⏳ Planned |
+| **7** | Storage analysis (largest folders and files), read-only | ✅ Done |
 
 ### Cleaning levels
 
@@ -374,8 +380,9 @@ Work is split into phases. Each phase is verified before the next begins.
 - **Deep cleaning** — everything Medium does, plus dependency folders, common package-manager caches, old installers and `Windows.old`. Full paths and review notices are shown; risky locations are unchecked by default.
 - **Cold Turkey removal** — the existing deep uninstall, kept as its own dedicated feature.
 - **Duplicate scan** — a read-only tool to group exact matches in selected folders and mark a keeper copy.
+- **Storage analysis** — a read-only inventory of the largest folders and files under selected roots.
 
-The three cleanup/removal modes provide a review step with pre-selected checkboxes grouped by category. Cold Turkey checkboxes include only high-confidence components; Medium and Deep results show full paths and sizes. Dry run remains available for each mode. Duplicate scanning is separate and read-only.
+The three cleanup/removal modes provide a review step with pre-selected checkboxes grouped by category. Cold Turkey checkboxes include only high-confidence components; Medium and Deep results show full paths and sizes. Dry run remains available for each mode. Duplicate scanning and storage analysis are separate and read-only.
 
 ---
 
@@ -399,7 +406,7 @@ Passed!  - Failed: 0, Passed: 14, Skipped: 0, Total: 14
 | **Directory signatures** | A folder needs multiple known signature files before it qualifies as an install |
 | **End-to-end detection** | The full detection pipeline discovers verified items through mocked system operations |
 
-These 14 tests cover the original Cold Turkey pipeline. The cleanup and duplicate engines build successfully, but automated test cases for those newer features have not yet been added.
+These 14 tests cover the original Cold Turkey pipeline. The cleanup, duplicate, and storage engines build successfully, but automated test cases for those newer features have not yet been added.
 
 > **Known issue:** the test suite uses a real `LoggerService`, so running tests appends synthetic entries to the production audit log. Harmless to behaviour, but it means the log can contain fabricated events. Planned to be fixed.
 
@@ -424,13 +431,14 @@ spaceguard/
 │   │   │   ├── RemovalEngine.cs             # Phased teardown + watchdog rescan
 │   │   │   ├── VerificationEngine.cs        # Post-removal audit
 │   │   │   ├── CleanupEngine.cs             # Curated temporary/cache scan and cleanup
-│   │   │   └── DuplicateScanner.cs          # Read-only exact duplicate grouping
+│   │   │   ├── DuplicateScanner.cs          # Read-only exact duplicate grouping
+│   │   │   └── StorageAnalyzer.cs           # Read-only largest-folder/file inventory
 │   │   ├── Features/                        # Feature interface, registry, Cold Turkey adapter
 │   │   ├── Models/                          # DetectionResult, RemovalPlan, VerifiedComponent, …
 │   │   └── Services/                        # SystemOperations (Win32), LoggerService
 │   │
 │   └── SpaceGuard.UI/                       # WPF presentation layer
-│       ├── ViewModels/                      # MVVM: grouped component, cleanup and duplicate review
+│       ├── ViewModels/                      # MVVM: grouped component, cleanup, duplicate and storage review
 │       ├── Views/                           # MainWindow (all screens)
 │       ├── Helpers/                         # ElevationHelper (UAC relaunch)
 │       ├── Converters/                      # Confidence/status → colour
