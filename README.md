@@ -7,7 +7,7 @@ A Windows recovery and disk-space tool. SpaceGuard does two jobs:
 
 Both jobs share one safety model: nothing is deleted unless SpaceGuard can positively prove what it is.
 
-> **Project status:** SpaceGuard is being built in phases (see [Roadmap](#10-roadmap)). Today only the **Cold Turkey removal** feature is implemented and tested. The cleaning levels below are planned and not yet available — this README will be updated as each phase lands.
+> **Project status:** SpaceGuard is being built in phases (see [Roadmap](#10-roadmap)). The desktop app currently provides the verified **Cold Turkey removal** feature through a feature registry. The cleaning levels below are planned and not yet available.
 
 ---
 
@@ -34,6 +34,7 @@ Both jobs share one safety model: nothing is deleted unless SpaceGuard can posit
 | Feature | Status |
 | --- | --- |
 | Cold Turkey Blocker deep removal | ✅ Implemented, tested |
+| Feature registry and mode abstraction | ✅ Implemented |
 | CLI (`--scan`, `--dry-run`, `--remove`) | ✅ Implemented, tested |
 | Audit logging | ✅ Implemented |
 | Verified-ownership safety model | ✅ Implemented, tested |
@@ -340,7 +341,7 @@ Work is split into phases. Each phase is verified before the next begins.
 | --- | --- | --- |
 | **0** | CI workflow, README rewrite, phase plan | ✅ Done |
 | **1** | Rename solution/projects/namespaces/exe to SpaceGuard; fix `build.ps1` self-contained switch | ✅ Done |
-| **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ⏳ Next |
+| **2** | Introduce a feature/mode layer; move Cold Turkey behind it without changing behaviour | ✅ Done |
 | **3** | **Medium cleaning** — temp files, browser caches, Recycle Bin, Windows Update leftovers, thumbnails, error reports | ⏳ Planned |
 | **4** | **Deep cleaning** — hidden `node_modules`/pnpm stores, package-manager caches, orphaned installers, `Windows.old` | ⏳ Planned |
 | **5** | Three-way home screen (Medium / Deep / Cold Turkey) with pre-selected checkboxes grouped by category | ⏳ Planned |
@@ -399,6 +400,7 @@ spaceguard/
 │   │   │   ├── SafetyVerifier.cs            # Confidence scoring + ownership attribution
 │   │   │   ├── RemovalEngine.cs             # Phased teardown + watchdog rescan
 │   │   │   └── VerificationEngine.cs        # Post-removal audit
+│   │   ├── Features/                        # Feature interface, registry, Cold Turkey adapter
 │   │   ├── Models/                          # DetectionResult, RemovalPlan, VerifiedComponent, …
 │   │   └── Services/                        # SystemOperations (Win32), LoggerService
 │   │

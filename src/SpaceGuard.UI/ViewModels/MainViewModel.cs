@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using SpaceGuard.Core.Abstractions;
-using SpaceGuard.Core.Engine;
+using SpaceGuard.Core.Features;
 using SpaceGuard.Core.Models;
 using SpaceGuard.Core.Services;
 using SpaceGuard.UI.Helpers;
@@ -28,10 +28,7 @@ public enum AppViewState
 public class MainViewModel : ViewModelBase
 {
     private readonly ISystemOperations _systemOperations;
-    private readonly ISafetyVerifier _safetyVerifier;
-    private readonly IDetectionEngine _detectionEngine;
-    private readonly IRemovalEngine _removalEngine;
-    private readonly IVerificationEngine _verificationEngine;
+    private readonly FeatureRegistry _featureRegistry;
     private readonly ILoggerService _logger;
 
     private AppViewState _currentView = AppViewState.Welcome;
@@ -45,6 +42,7 @@ public class MainViewModel : ViewModelBase
     private DetectionResult? _detectionResult;
     private RemovalPlan? _currentPlan;
     private VerificationReport? _verificationReport;
+    private ISpaceGuardFeature _selectedFeature;
 
     public ObservableCollection<ComponentViewModel> Components { get; } = new();
     public ObservableCollection<ComponentViewModel> EligibleComponents { get; } = new();
@@ -105,7 +103,7 @@ public class MainViewModel : ViewModelBase
         {
             if (SetProperty(ref _detectionResult, value))
             {
-                OnPropertyChanged(nameof(HasColdTurkey));
+                OnPropertyChanged(nameof(HasEligibleItems));
                 OnPropertyChanged(nameof(EligibleCount));
                 OnPropertyChanged(nameof(UnverifiedCount));
             }
@@ -118,7 +116,15 @@ public class MainViewModel : ViewModelBase
         set => SetProperty(ref _verificationReport, value);
     }
 
-    public bool HasColdTurkey => DetectionResult != null && DetectionResult.TotalEligibleItems > 0;
+    public ISpaceGuardFeature SelectedFeature
+    {
+        get => _selectedFeature;
+        private set => SetProperty(ref _selectedFeature, value);
+    }
+
+    public System.Collections.Generic.IReadOnlyList<ISpaceGuardFeature> AvailableFeatures => _featureRegistry.Features;
+
+    public bool HasEligibleItems => DetectionResult != null && DetectionResult.TotalEligibleItems > 0;
     public int EligibleCount => DetectionResult?.TotalEligibleItems ?? 0;
     public int UnverifiedCount => DetectionResult?.TotalUnverifiedItems ?? 0;
 
@@ -133,17 +139,12 @@ public class MainViewModel : ViewModelBase
 
     public MainViewModel(
         ISystemOperations systemOperations,
-        ISafetyVerifier safetyVerifier,
-        IDetectionEngine detectionEngine,
-        IRemovalEngine removalEngine,
-        IVerificationEngine verificationEngine,
+        FeatureRegistry featureRegistry,
         ILoggerService logger)
     {
         _systemOperations = systemOperations;
-        _safetyVerifier = safetyVerifier;
-        _detectionEngine = detectionEngine;
-        _removalEngine = removalEngine;
-        _verificationEngine = verificationEngine;
+        _featureRegistry = featureRegistry;
+        _selectedFeature = featureRegistry.Features[0];
         _logger = logger;
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
@@ -160,7 +161,7 @@ public class MainViewModel : ViewModelBase
         _logger.LogInfo($"App Started. Administrator: {IsAdmin}, OS: {_systemOperations.GetOSVersionInfo()}");
 
         ScanCommand = new RelayCommand(async () => await StartScanAsync());
-        ShowConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Confirmation, () => HasColdTurkey);
+        ShowConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Confirmation, () => HasEligibleItems);
         CancelConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Results);
         ExecuteRemovalCommand = new RelayCommand(async () => await StartRemovalAsync());
         ToggleDetailsCommand = new RelayCommand(() => ShowDetails = !ShowDetails);
@@ -180,7 +181,7 @@ public class MainViewModel : ViewModelBase
 
         try
         {
-            var result = await _detectionEngine.ScanAsync(progress);
+            var result = await SelectedFeature.ScanAsync(progress);
             DetectionResult = result;
 
             foreach (var comp in result.Components)
@@ -193,9 +194,9 @@ public class MainViewModel : ViewModelBase
                 }
             }
 
-            _currentPlan = _removalEngine.CreatePlan(result);
+            _currentPlan = SelectedFeature.CreatePlan(result);
             CurrentView = AppViewState.Results;
-            StatusText = HasColdTurkey
+            StatusText = HasEligibleItems
                 ? $"Found {EligibleCount} verified Cold Turkey components ready for removal."
                 : "No Cold Turkey Blocker installation or components detected.";
         }
@@ -225,11 +226,11 @@ public class MainViewModel : ViewModelBase
 
         try
         {
-            bool ok = await _removalEngine.ExecutePlanAsync(_currentPlan, IsDryRun, progress);
+            bool ok = await SelectedFeature.ExecutePlanAsync(_currentPlan, IsDryRun, progress);
             CurrentPhaseDescription = "Running post-removal verification audit...";
             StatusText = "Verifying system cleanliness...";
 
-            var verifyReport = await _verificationEngine.VerifyAsync();
+            var verifyReport = await SelectedFeature.VerifyAsync();
             VerificationReport = verifyReport;
 
             CurrentView = AppViewState.Finished;

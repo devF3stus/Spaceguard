@@ -328,7 +328,7 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                         <Button Style="{StaticResource SecondaryButtonStyle}" Content="Exit" Command="{Binding ExitCommand}" Margin="0,0,12,0" MinWidth="100" />
-                        <Button Style="{StaticResource DangerButtonStyle}" Content="🗑 Remove Cold Turkey" Command="{Binding ShowConfirmationCommand}" IsEnabled="{Binding HasColdTurkey}" MinWidth="180" />
+                        <Button Style="{StaticResource DangerButtonStyle}" Content="🗑 Remove Cold Turkey" Command="{Binding ShowConfirmationCommand}" IsEnabled="{Binding HasEligibleItems}" MinWidth="180" />
                     </StackPanel>
                 </Grid>
             </Grid>

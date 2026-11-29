@@ -1,5 +1,6 @@
 using System.Windows;
 using SpaceGuard.Core.Engine;
+using SpaceGuard.Core.Features;
 using SpaceGuard.Core.Services;
 using SpaceGuard.UI.ViewModels;
 
@@ -17,8 +18,12 @@ public partial class MainWindow : Window
         var detection = new DetectionEngine(sysOps, verifier, logger);
         var removal = new RemovalEngine(sysOps, logger);
         var verification = new VerificationEngine(sysOps, verifier, logger);
+        var featureRegistry = new FeatureRegistry(new ISpaceGuardFeature[]
+        {
+            new ColdTurkeyFeature(detection, removal, verification)
+        });
 
-        var viewModel = new MainViewModel(sysOps, verifier, detection, removal, verification, logger);
+        var viewModel = new MainViewModel(sysOps, featureRegistry, logger);
         DataContext = viewModel;
     }
 }
