@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Common;
 
@@ -8,11 +9,25 @@ namespace SpaceGuard.Core.Services;
 public class LoggerService : ILoggerService
 {
     private readonly string _logFilePath;
+    private readonly string _auditJsonlPath;
     private readonly object _lock = new();
 
     public event Action<string>? OnLogMessage;
 
     public string LogFilePath => _logFilePath;
+    public string AuditJsonlPath => _auditJsonlPath;
+
+    public static string GetAuditJsonlPath(string logFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(logFilePath))
+            return string.Empty;
+
+        string dir = Path.GetDirectoryName(logFilePath) ?? string.Empty;
+        string file = Path.GetFileName(logFilePath);
+        return string.Equals(file, Constants.LogFileName, StringComparison.OrdinalIgnoreCase)
+            ? Path.Combine(dir, "audit-events.jsonl")
+            : logFilePath + ".jsonl";
+    }
 
     public LoggerService(string? customLogPath = null)
     {
@@ -38,11 +53,17 @@ public class LoggerService : ILoggerService
             }
         }
 
+        _auditJsonlPath = GetAuditJsonlPath(_logFilePath);
+
         // Initialize log file with header if new
         try
         {
             lock (_lock)
             {
+                string? dir = Path.GetDirectoryName(_logFilePath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+
                 if (!File.Exists(_logFilePath))
                 {
                     File.AppendAllText(_logFilePath, $"=== SpaceGuard Log Session Started: {DateTime.Now:yyyy-MM-dd HH:mm:ss} ==={Environment.NewLine}");
@@ -68,6 +89,30 @@ public class LoggerService : ILoggerService
     {
         string auditMsg = $"[AUDIT] Action: {action} | Target: {target} | Result: {result} | Details: {details}";
         WriteEntry("AUDIT", auditMsg);
+
+        (long sizeBytes, string category, string tier) = AuditLogReader.ParseDetailsMetadata(details);
+        var entry = new AuditLogEntry(
+            DateTime.UtcNow,
+            action,
+            target,
+            sizeBytes,
+            category,
+            tier,
+            result,
+            details);
+
+        try
+        {
+            string jsonLine = JsonSerializer.Serialize(entry);
+            lock (_lock)
+            {
+                File.AppendAllText(_auditJsonlPath, jsonLine + Environment.NewLine);
+            }
+        }
+        catch
+        {
+            // Never crash on audit JSONL write failure.
+        }
     }
 
     private void WriteEntry(string level, string message)

@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SpaceGuard.Core.Abstractions;
+using SpaceGuard.Core.Safety;
 
 namespace SpaceGuard.UI.Services;
 
@@ -17,6 +18,7 @@ public sealed class UpdateService : IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
     private readonly HttpClient _httpClient;
     private readonly ILoggerService _logger;
+    private readonly SafeDeleter _safeDeleter;
     private readonly string _statePath;
     private readonly Version _currentVersion;
     private string? _pendingInstallerPath;
@@ -25,9 +27,10 @@ public sealed class UpdateService : IDisposable
     public string CurrentVersion => _currentVersion.ToString(3);
     public bool HasPendingUpdate => !string.IsNullOrWhiteSpace(_pendingInstallerPath) && File.Exists(_pendingInstallerPath);
 
-    public UpdateService(ILoggerService logger, string? statePath = null, HttpMessageHandler? handler = null)
+    public UpdateService(ILoggerService logger, string? statePath = null, HttpMessageHandler? handler = null, SafeDeleter? safeDeleter = null)
     {
         _logger = logger;
+        _safeDeleter = safeDeleter ?? new SafeDeleter(logger);
         _statePath = statePath ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SpaceGuard", "update-check.json");
         _httpClient = handler is null ? new HttpClient() : new HttpClient(handler);
@@ -201,9 +204,14 @@ public sealed class UpdateService : IDisposable
         return version.ToString(3);
     }
 
-    private static void TryDelete(string path)
+    private void TryDelete(string path)
     {
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
+        try
+        {
+            if (File.Exists(path))
+                _safeDeleter.Delete(path, category: "Updater", tier: SafetyTier.Safe);
+        }
+        catch { }
     }
 
     public void Dispose() => _httpClient.Dispose();

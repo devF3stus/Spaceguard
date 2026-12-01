@@ -1,0 +1,495 @@
+<UserControl x:Class="SpaceGuard.UI.Views.ScanResultsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:SpaceGuard.UI.Views"
+             xmlns:vm="clr-namespace:SpaceGuard.UI.ViewModels">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="CategoryHeaderRowTemplate" DataType="{x:Type vm:ResultRowViewModel}">
+            <Border CornerRadius="6" Margin="0,6,0,2" Padding="12,9" Background="#21262D">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="#30363D" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                <Setter Property="BorderBrush" Value="#58A6FF" />
+                                <Setter Property="BorderThickness" Value="1.5" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="{Binding ExpanderGlyph}"
+                            Command="{Binding DataContext.ToggleExpandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource CompactButtonStyle}"
+                            Margin="0,0,8,0"
+                            Padding="6,2" />
+
+                    <Ellipse Grid.Column="1" Width="10" Height="10" Fill="{Binding AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="14" Foreground="#F0F6FC" />
+                        <TextBlock Text="{Binding FileCountText}" FontSize="12" Foreground="#8B949E" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0">
+                        <TextBlock Text="{Binding SizeDisplay}" FontWeight="Bold" Foreground="#58A6FF" FontSize="13" />
+                        <TextBlock Text="{Binding PercentDisplay, StringFormat=' · {0}'}" Foreground="#8B949E" FontSize="12" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Button Grid.Column="4"
+                            Content="Toggle group"
+                            Style="{StaticResource CompactButtonStyle}"
+                            Command="{Binding DataContext.ToggleCategorySelectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding Category}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <DataTemplate x:Key="SelectableItemRowTemplate" DataType="{x:Type vm:ResultRowViewModel}">
+            <Border Margin="{Binding IndentMargin}" Padding="10,8" Background="#161B22">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="#21262D" />
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                <Setter Property="Background" Value="#1B2330" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Open in Explorer"
+                                  Command="{Binding DataContext.OpenInExplorerCommand, Source={x:Reference RootLayout}}"
+                                  CommandParameter="{Binding}" />
+                        <MenuItem Header="Copy path"
+                                  Command="{Binding DataContext.CopyPathCommand, Source={x:Reference RootLayout}}"
+                                  CommandParameter="{Binding}" />
+                        <Separator />
+                        <MenuItem Header="Exclude from future scans"
+                                  Command="{Binding DataContext.ExcludeItemCommand, Source={x:Reference RootLayout}}"
+                                  CommandParameter="{Binding}" />
+                    </ContextMenu>
+                </Border.ContextMenu>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Button Grid.Column="0"
+                            Content="{Binding ExpanderGlyph}"
+                            Visibility="{Binding HasChildren, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding DataContext.ToggleExpandCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource CompactButtonStyle}"
+                            Margin="0,0,6,0"
+                            Padding="6,2"
+                            VerticalAlignment="Top" />
+
+                    <CheckBox Grid.Column="1"
+                              IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                              VerticalAlignment="Top"
+                              Margin="2,3,10,0" />
+
+                    <StackPanel Grid.Column="2" Margin="0,0,12,0">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#F0F6FC" VerticalAlignment="Center" />
+
+                            <Border Background="#1F3A5F" CornerRadius="4" Padding="6,2" Margin="8,0,0,0"
+                                    Visibility="{Binding Owner, Converter={StaticResource StringToVis}}">
+                                <TextBlock Text="{Binding Owner}" FontSize="11" FontWeight="SemiBold" Foreground="#79C0FF" />
+                            </Border>
+
+                            <Border Background="{Binding Tier, Converter={StaticResource TierToBg}}" CornerRadius="4" Padding="6,2" Margin="6,0,0,0">
+                                <TextBlock Text="{Binding TierLabel}" FontSize="11" FontWeight="Bold"
+                                           Foreground="{Binding Tier, Converter={StaticResource TierToFg}}" />
+                            </Border>
+
+                            <Border Background="#1B4721" CornerRadius="4" Padding="6,2" Margin="6,0,0,0"
+                                    Visibility="{Binding ShowLockfileBadge, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="✓ Lockfile" FontSize="11" Foreground="#3FB950" />
+                            </Border>
+
+                            <Border Background="#4A3410" CornerRadius="4" Padding="6,2" Margin="6,0,0,0"
+                                    Visibility="{Binding ShowNoLockfileWarning, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="⚠ No lockfile" FontSize="11" Foreground="#E3B341" />
+                            </Border>
+                        </WrapPanel>
+
+                        <TextBlock Text="{Binding Path}" FontSize="11" Foreground="#58A6FF" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Path}" Margin="0,2,0,0" />
+
+                        <TextBlock Text="{Binding Reason}" FontSize="11" Foreground="#C9D1D9" TextWrapping="Wrap" Margin="0,3,0,0"
+                                   Visibility="{Binding Reason, Converter={StaticResource StringToVis}}" />
+
+                        <TextBlock Text="{Binding RiskNotes}" FontSize="11" Foreground="#E3B341" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Visibility="{Binding RiskNotes, Converter={StaticResource StringToVis}}" />
+
+                        <TextBlock Text="{Binding ReinstallHint}" FontSize="11" Foreground="#8B949E" FontStyle="Italic" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Visibility="{Binding ReinstallHint, Converter={StaticResource StringToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,12,0" MinWidth="110">
+                        <TextBlock Text="{Binding SizeDisplay}" FontWeight="Bold" FontSize="13" Foreground="#F0F6FC" HorizontalAlignment="Right" />
+                        <TextBlock FontSize="11" Foreground="#8B949E" HorizontalAlignment="Right" Margin="0,2,0,0">
+                            <Run Text="{Binding PercentDisplay, Mode=OneWay}" />
+                            <Run Text=" · " />
+                            <Run Text="{Binding FileCountText, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock Text="{Binding LastModifiedDisplay}" FontSize="11" Foreground="#8B949E" HorizontalAlignment="Right"
+                                   Visibility="{Binding LastModifiedDisplay, Converter={StaticResource StringToVis}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="Explorer"
+                                Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding DataContext.OpenInExplorerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="Open location in Windows Explorer"
+                                Margin="0,0,4,0" />
+                        <Button Content="Copy"
+                                Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="Copy full path to clipboard"
+                                Margin="0,0,4,0" />
+                        <Button Content="Exclude"
+                                Style="{StaticResource CompactButtonStyle}"
+                                Command="{Binding DataContext.ExcludeItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="Never offer this path in future scans" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- Protected rows structurally omit CheckBox and delete controls -->
+        <DataTemplate x:Key="ProtectedItemRowTemplate" DataType="{x:Type vm:ResultRowViewModel}">
+            <Border Margin="{Binding IndentMargin}" Padding="10,8" Background="#12161C" BorderBrush="#21262D" BorderThickness="0,0,0,1" Opacity="0.82">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="🔒" FontSize="14" VerticalAlignment="Top" Margin="4,2,12,0"
+                               ToolTip="Protected by SpaceGuard PathGuard" />
+
+                    <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                        <WrapPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#8B949E" />
+                            <Border Background="#2D333B" CornerRadius="4" Padding="6,2" Margin="8,0,0,0">
+                                <TextBlock Text="Protected · Locked" FontSize="11" FontWeight="Bold" Foreground="#8B949E" />
+                            </Border>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Path}" FontSize="11" Foreground="#6E7681" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Path}" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding Reason}" FontSize="11" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,12,0" MinWidth="100">
+                        <TextBlock Text="{Binding SizeDisplay}" FontWeight="SemiBold" FontSize="13" Foreground="#8B949E" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding FileCountText}" FontSize="11" Foreground="#6E7681" HorizontalAlignment="Right" />
+                    </StackPanel>
+
+                    <Button Grid.Column="3"
+                            Content="Copy"
+                            Style="{StaticResource CompactButtonStyle}"
+                            Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            VerticalAlignment="Top" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <views:ResultRowTemplateSelector x:Key="RowTemplateSelector"
+                                         CategoryHeaderTemplate="{StaticResource CategoryHeaderRowTemplate}"
+                                         SelectableItemTemplate="{StaticResource SelectableItemRowTemplate}"
+                                         ProtectedItemTemplate="{StaticResource ProtectedItemRowTemplate}" />
+    </UserControl.Resources>
+
+    <Grid x:Name="RootLayout">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 0. Permanent Windows safety banner -->
+        <Border Grid.Row="0" Background="#2B2111" BorderBrush="#D29922" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,0,10"
+                Visibility="{Binding ShowWindowsSafetyBanner, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="🛡️" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="Critical Windows system files, Program Files, and root folders are structurally protected and are never offered for deletion. All deletions move items to the Recycle Bin."
+                           Foreground="#E3B341" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- 1. Title, progress & navigation -->
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Padding="14,12" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0">
+                    <TextBlock Text="{Binding ScannerName}" FontSize="20" FontWeight="Bold" Foreground="#F0F6FC" />
+                    <TextBlock Text="{Binding ScanSummaryText}" FontSize="12" Foreground="#58A6FF" Margin="0,3,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Cancel" Command="{Binding CancelCommand}"
+                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Padding="12,6" FontSize="12" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="↻ Rescan" Command="{Binding RescanCommand}"
+                            Visibility="{Binding IsBusy, Converter={StaticResource InvertBoolToVis}}" Padding="12,6" FontSize="12" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource SecondaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}"
+                            Padding="12,6" FontSize="12" />
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
+                    <ProgressBar Height="5"
+                                 Value="{Binding ProgressPercent}"
+                                 Maximum="100"
+                                 IsIndeterminate="{Binding IsIndeterminateProgress}"
+                                 Foreground="#58A6FF"
+                                 Background="#21262D"
+                                 BorderThickness="0"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                    <DockPanel Margin="0,4,0,0">
+                        <TextBlock Text="{Binding ProgressText}" FontSize="12" Foreground="#8B949E" TextTrimming="CharacterEllipsis" />
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressDetail}" FontSize="11" Foreground="#8B949E" Margin="12,0,0,0" />
+                    </DockPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 2. Top segmented storage bar + clickable legend -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                    <TextBlock Text="Scan breakdown (hover to highlight · click to filter)" FontSize="12" FontWeight="SemiBold" Foreground="#C9D1D9" />
+                    <Button DockPanel.Dock="Right"
+                            Content="{Binding ActiveCategoryFilter, StringFormat='Filter: {0} ×'}"
+                            Command="{Binding ClearCategoryFilterCommand}"
+                            Visibility="{Binding HasActiveCategoryFilter, Converter={StaticResource BoolToVis}}"
+                            Style="{StaticResource CompactButtonStyle}" />
+                </DockPanel>
+
+                <Border CornerRadius="6" ClipToBounds="True" Background="#0D1117" Height="16" Margin="0,0,0,8">
+                    <ItemsControl ItemsSource="{Binding StorageSegments}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <views:ProportionalBarPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="views:ProportionalBarPanel.Weight" Value="{Binding StarWidth}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:StorageSegmentViewModel}">
+                                <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
+                                        ToolTip="{Binding TooltipText}"
+                                        Command="{Binding DataContext.ClickSegmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Category}"
+                                        MouseEnter="Segment_MouseEnter"
+                                        MouseLeave="Segment_MouseLeave">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="{Binding ColorBrush}" Margin="0,0,1,0" />
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding StorageSegments}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:StorageSegmentViewModel}">
+                            <Button Margin="0,0,8,4" Padding="8,3" Cursor="Hand"
+                                    ToolTip="{Binding TooltipText}"
+                                    Command="{Binding DataContext.ClickSegmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding Category}"
+                                    MouseEnter="Segment_MouseEnter"
+                                    MouseLeave="Segment_MouseLeave">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource CompactButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsActiveFilter}" Value="True">
+                                                <Setter Property="BorderBrush" Value="#58A6FF" />
+                                                <Setter Property="Background" Value="#1F3A5F" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{Binding ColorBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Category}" FontWeight="SemiBold" Foreground="#E6EDF3" />
+                                    <TextBlock Text="{Binding SizeDisplay, StringFormat=' · {0}'}" Foreground="#8B949E" />
+                                    <TextBlock Text="{Binding PercentDisplay, StringFormat=' ({0})'}" Foreground="#58A6FF" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- 3. Search, sort, filters & selection tools -->
+        <Grid Grid.Row="3" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBox Grid.Column="0"
+                     Style="{StaticResource DarkTextBoxStyle}"
+                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     ToolTip="Search by name, path, project, or reason"
+                     Margin="0,0,8,0" />
+
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding SortOptions}"
+                      SelectedItem="{Binding SelectedSortOption}"
+                      DisplayMemberPath="Label"
+                      MinWidth="150"
+                      Margin="0,0,8,0" />
+
+            <ComboBox Grid.Column="2"
+                      ItemsSource="{Binding TierOptions}"
+                      SelectedItem="{Binding SelectedTierOption}"
+                      DisplayMemberPath="Label"
+                      MinWidth="120"
+                      Margin="0,0,8,0" />
+
+            <ComboBox Grid.Column="3"
+                      ItemsSource="{Binding AgeOptions}"
+                      SelectedItem="{Binding SelectedAgeOption}"
+                      DisplayMemberPath="Label"
+                      MinWidth="115"
+                      Margin="0,0,8,0" />
+
+            <StackPanel Grid.Column="4" Orientation="Horizontal">
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Select all safe" Command="{Binding SelectAllSafeCommand}"
+                        Padding="10,6" FontSize="12" Margin="0,0,6,0" />
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Select none" Command="{Binding SelectNoneCommand}"
+                        Padding="10,6" FontSize="12" Margin="0,0,6,0" />
+                <Button Command="{Binding ToggleProtectedItemsCommand}" Padding="10,6" FontSize="12">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowProtectedItems}" Value="True">
+                                    <Setter Property="Background" Value="#2D333B" />
+                                    <Setter Property="BorderBrush" Value="#58A6FF" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="🔒 " />
+                        <TextBlock Text="{Binding ProtectedToggleText}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- 4. Virtualized grouped expandable list -->
+        <Border Grid.Row="4" Style="{StaticResource CardStyle}" Padding="0">
+            <Grid>
+                <ListBox ItemsSource="{Binding VisibleRows}"
+                         ItemTemplateSelector="{StaticResource RowTemplateSelector}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <ContentPresenter />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+
+                <TextBlock Text="No items match the current filters."
+                           Foreground="#8B949E"
+                           FontSize="14"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Visibility="{Binding IsEmptyState, Converter={StaticResource BoolToVis}}" />
+            </Grid>
+        </Border>
+
+        <!-- 5. Sticky footer -->
+        <Border Grid.Row="5" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,10,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedSummaryText}" FontSize="15" FontWeight="Bold" Foreground="#F0F6FC" VerticalAlignment="Center" />
+                    <TextBlock Text=" · Items are moved to the Recycle Bin (never permanently deleted)" FontSize="12" Foreground="#8B949E" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Style="{StaticResource DangerButtonStyle}"
+                        Content="{Binding DeleteButtonText}"
+                        Command="{Binding BeginDeleteCommand}"
+                        MinWidth="190" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -9,8 +9,11 @@ using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
 using SpaceGuard.Core.Abstractions;
+using SpaceGuard.Core.Dashboard;
 using SpaceGuard.Core.Features;
 using SpaceGuard.Core.Models;
+using SpaceGuard.Core.Safety;
+using SpaceGuard.Core.Scanning;
 using SpaceGuard.Core.Services;
 using SpaceGuard.UI.Helpers;
 using SpaceGuard.UI.Services;
@@ -34,7 +37,11 @@ public enum AppViewState
     DuplicateResults,
     StorageSetup,
     StorageScanning,
-    StorageResults
+    StorageResults,
+    ScanResults,
+    CleanupCompletion,
+    Settings,
+    AuditLog
 }
 
 public class MainViewModel : ViewModelBase
@@ -46,6 +53,11 @@ public class MainViewModel : ViewModelBase
     private readonly IStorageAnalyzer _storageAnalyzer;
     private readonly ILoggerService _logger;
     private readonly UpdateService _updateService;
+    private readonly SafeDeleter _safeDeleter;
+    private readonly ScannerRegistry _scannerRegistry;
+    private readonly SettingsService _settingsService;
+    private SpaceGuardSettings _currentSettings;
+    private CleanupCompletionViewModel? _cleanupCompletion;
     private UpdateRelease? _availableUpdate;
     private string _updateStatus = "Update check has not run yet.";
 
@@ -92,8 +104,28 @@ public class MainViewModel : ViewModelBase
     public bool IsDryRun
     {
         get => _isDryRun;
-        set => SetProperty(ref _isDryRun, value);
+        set
+        {
+            if (SetProperty(ref _isDryRun, value))
+                ScanResults?.RefreshDryRunLabel();
+        }
     }
+
+    public ScanResultsViewModel ScanResults { get; }
+    public HomeDashboardViewModel HomeDashboard { get; }
+    public SettingsViewModel Settings { get; }
+    public AuditLogViewModel AuditLog { get; }
+    public ScannerRegistry ScannerRegistry => _scannerRegistry;
+    public bool IsStrictConfirmation => _currentSettings.ConfirmationStrictness == ConfirmationStrictness.Strict;
+
+    public CleanupCompletionViewModel? CleanupCompletion
+    {
+        get => _cleanupCompletion;
+        private set => SetProperty(ref _cleanupCompletion, value);
+    }
+
+    public Func<PreDeletePlan, bool, bool>? ConfirmPreDeleteRequested { get; set; }
+    public Func<long, bool, bool>? ConfirmEmptyRecycleBinRequested { get; set; }
 
     public string StatusText
     {
@@ -201,6 +233,9 @@ public class MainViewModel : ViewModelBase
     public ICommand ReturnStorageSetupCommand { get; }
     public ICommand CheckForUpdatesCommand { get; }
     public ICommand ShowUpdatePromptCommand { get; }
+    public ICommand RunScannerCommand { get; }
+    public ICommand StartInstallerScanCommand { get; }
+    public ICommand OpenSettingsCommand { get; }
 
     public MainViewModel(
         ISystemOperations systemOperations,
@@ -209,7 +244,12 @@ public class MainViewModel : ViewModelBase
         IDuplicateScanner duplicateScanner,
         IStorageAnalyzer storageAnalyzer,
         ILoggerService logger,
-        UpdateService updateService)
+        UpdateService updateService,
+        SafeDeleter? safeDeleter = null,
+        ScannerRegistry? scannerRegistry = null,
+        DriveBreakdownService? driveBreakdownService = null,
+        TierClassifier? tierClassifier = null,
+        SettingsService? settingsService = null)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
@@ -219,6 +259,83 @@ public class MainViewModel : ViewModelBase
         _storageAnalyzer = storageAnalyzer;
         _logger = logger;
         _updateService = updateService;
+        _safeDeleter = safeDeleter ?? new SafeDeleter(logger);
+        _scannerRegistry = scannerRegistry ?? new ScannerRegistry(Array.Empty<IScanner>());
+        _settingsService = settingsService ?? new SettingsService();
+        _currentSettings = _settingsService.Load();
+        _settingsService.SyncExclusionsToGuard(_currentSettings, _safeDeleter.Guard);
+        _isDryRun = _currentSettings.DefaultDryRun;
+
+        var classifier = tierClassifier ?? new TierClassifier(_safeDeleter.Guard);
+        var breakdown = driveBreakdownService ?? new DriveBreakdownService(logger: logger);
+
+        ScanResults = new ScanResultsViewModel(
+            _safeDeleter,
+            _logger,
+            getIsDryRun: () => IsDryRun,
+            returnHome: () => CurrentView = AppViewState.Welcome,
+            onCleanupCompleted: completion =>
+            {
+                completion.ConfirmEmptyRecycleBin = (bytes, dryRun) => ConfirmEmptyRecycleBinRequested?.Invoke(bytes, dryRun) ?? false;
+                CleanupCompletion = completion;
+                CurrentView = AppViewState.CleanupCompletion;
+            });
+        ScanResults.ConfirmPreDelete = (plan, dryRun) => ConfirmPreDeleteRequested?.Invoke(plan, dryRun) ?? false;
+        ScanResults.UserExclusionAdded = path =>
+        {
+            _currentSettings = _settingsService.AddExclusionAndSave(path, _safeDeleter.Guard);
+        };
+        ScanResults.CustomExecutionHandler = (scannerId, plan, dryRun, progress, ct) =>
+        {
+            if (string.Equals(scannerId, "cold-turkey", StringComparison.OrdinalIgnoreCase) &&
+                _scannerRegistry.TryGetById("cold-turkey", out IScanner? s) &&
+                s is ColdTurkeyScanner ctScanner)
+            {
+                return ctScanner.ExecuteRemovalForSelectedAsync(plan, dryRun, progress, ct);
+            }
+            return null;
+        };
+        ScanResults.ConfigureNavigationCallbacks(
+            returnToResults: () => CurrentView = AppViewState.ScanResults,
+            openAuditLog: OpenAuditLogViewer);
+
+        Settings = new SettingsViewModel(
+            _settingsService,
+            _safeDeleter.Guard,
+            updated =>
+            {
+                _currentSettings = updated;
+                OnPropertyChanged(nameof(IsStrictConfirmation));
+            },
+            returnHome: () => CurrentView = AppViewState.Welcome);
+
+        var concreteLogger = logger as LoggerService ?? new LoggerService(logger.LogFilePath);
+        AuditLog = new AuditLogViewModel(concreteLogger, returnHome: () => CurrentView = AppViewState.Welcome);
+
+        OpenSettingsCommand = new RelayCommand(() =>
+        {
+            Settings.Reload();
+            CurrentView = AppViewState.Settings;
+        });
+
+        HomeDashboard = new HomeDashboardViewModel(
+            breakdown,
+            classifier,
+            _logger,
+            launchScannerById: async scannerId => await RunScannerByIdAsync(scannerId),
+            openDrillDownItems: (title, subtitle, showBanner, items, showProtected) =>
+            {
+                CurrentView = AppViewState.ScanResults;
+                ScanResults.LoadItemsForReview(title, subtitle, showBanner, items, HomeDashboard?.SelectedDrive?.RootPath);
+                if (showProtected)
+                    ScanResults.ShowProtectedItems = true;
+            });
+
+        RunScannerCommand = new RelayCommand(async param =>
+        {
+            if (param is string scannerId)
+                await RunScannerByIdAsync(scannerId);
+        });
 
         IsAdmin = _systemOperations.IsRunningAsAdministrator();
 
@@ -238,11 +355,12 @@ public class MainViewModel : ViewModelBase
         CancelConfirmationCommand = new RelayCommand(() => CurrentView = AppViewState.Results);
         ExecuteRemovalCommand = new RelayCommand(async () => await StartRemovalAsync(), () => HasSelectedEligibleItems);
         ToggleDetailsCommand = new RelayCommand(() => ShowDetails = !ShowDetails);
-        OpenLogCommand = new RelayCommand(OpenLogFile);
+        OpenLogCommand = new RelayCommand(OpenAuditLogViewer);
         RelaunchAsAdminCommand = new RelayCommand(RelaunchAsAdmin);
         ExitCommand = new RelayCommand(() => Application.Current.Shutdown());
         StartCleanupScanCommand = new RelayCommand(async () => await StartCleanupScanAsync());
-        StartDeepCleanupScanCommand = new RelayCommand(async () => await StartCleanupScanAsync(CleanupLevel.Deep));
+        StartDeepCleanupScanCommand = new RelayCommand(async () => await StartDeepCleanupScanAsync());
+        StartInstallerScanCommand = new RelayCommand(async () => await RunScannerByIdAsync("installers"));
         ExecuteCleanupCommand = new RelayCommand(async () => await ExecuteCleanupAsync());
         ReturnHomeCommand = new RelayCommand(() => CurrentView = AppViewState.Welcome);
         CancelCleanupCommand = new RelayCommand(() => _cleanupCancellation?.Cancel());
@@ -301,7 +419,43 @@ public class MainViewModel : ViewModelBase
         }
     }
 
-    public Task StartCleanupScanAsync() => StartCleanupScanAsync(CleanupLevel.Medium);
+    public async Task StartCleanupScanAsync()
+    {
+        if (await RunScannerByIdAsync("temp-files"))
+            return;
+
+        await StartCleanupScanAsync(CleanupLevel.Medium);
+    }
+
+    public async Task StartDeepCleanupScanAsync()
+    {
+        if (await RunScannerByIdAsync("developer"))
+            return;
+
+        await StartCleanupScanAsync(CleanupLevel.Deep);
+    }
+
+    private async Task<bool> RunScannerByIdAsync(string scannerId)
+    {
+        if (_scannerRegistry.TryGetById(scannerId, out IScanner? scanner) && scanner != null)
+        {
+            CurrentView = AppViewState.ScanResults;
+            var req = new ScanRequest
+            {
+                StaleProjectDays = _currentSettings.StaleProjectDays,
+                OldInstallerDays = _currentSettings.OldInstallerDays
+            };
+            await ScanResults.RunScanAsync(scanner, req);
+            return true;
+        }
+        return false;
+    }
+
+    private void OpenAuditLogViewer()
+    {
+        AuditLog.Refresh();
+        CurrentView = AppViewState.AuditLog;
+    }
 
     private async Task StartCleanupScanAsync(CleanupLevel level)
     {
@@ -370,9 +524,9 @@ public class MainViewModel : ViewModelBase
         bool clearsRecycleBin = selected.Any(target => target.Kind == CleanupKind.EmptyRecycleBin);
         if (!IsDryRun)
         {
-            string warning = $"Permanently delete about {FormatBytes(bytes)} across {selected.Length:N0} selected locations?\n\n" +
+            string warning = $"Move about {FormatBytes(bytes)} across {selected.Length:N0} selected locations to the Recycle Bin?\n\n" +
                 "Files in use or unavailable will be skipped. Close browsers before cleaning their caches." +
-                (clearsRecycleBin ? "\n\nEmptying the Recycle Bin cannot be undone." : string.Empty);
+                (clearsRecycleBin ? "\n\nEmptying the Recycle Bin is permanent and cannot be undone." : string.Empty);
             string[] reviewNotices = selected.Where(target => target.IsRisky)
                 .Select(target => target.ReviewNotice).Where(notice => !string.IsNullOrWhiteSpace(notice))
                 .Distinct(StringComparer.Ordinal).Take(4).ToArray();
@@ -461,6 +615,13 @@ public class MainViewModel : ViewModelBase
             return;
         }
 
+        if (_scannerRegistry.TryGetById("duplicates", out IScanner? dupScanner) && dupScanner != null)
+        {
+            CurrentView = AppViewState.ScanResults;
+            await ScanResults.RunScanAsync(dupScanner, new ScanRequest { TargetRoots = roots });
+            return;
+        }
+
         DuplicateCategories.Clear();
         DuplicateResultSummary = "Scanning selected folders for exact duplicate files...";
         OnPropertyChanged(nameof(DuplicateResultSummary));
@@ -535,6 +696,13 @@ public class MainViewModel : ViewModelBase
             return;
         }
 
+        if (_scannerRegistry.TryGetById("storage", out IScanner? storageScanner) && storageScanner != null)
+        {
+            CurrentView = AppViewState.ScanResults;
+            await ScanResults.RunScanAsync(storageScanner, new ScanRequest { TargetRoots = roots });
+            return;
+        }
+
         LargestFolders.Clear();
         LargestFiles.Clear();
         StorageResultSummary = "Analyzing selected folders...";
@@ -574,6 +742,13 @@ public class MainViewModel : ViewModelBase
 
     public async Task StartScanAsync()
     {
+        if (_scannerRegistry.TryGetById("cold-turkey", out IScanner? ctScanner) && ctScanner != null)
+        {
+            CurrentView = AppViewState.ScanResults;
+            await ScanResults.RunScanAsync(ctScanner, new ScanRequest { IncludeProtectedItems = true });
+            return;
+        }
+
         CurrentView = AppViewState.Scanning;
         StatusText = "Scanning PC for Cold Turkey Blocker components...";
         Components.Clear();

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using SpaceGuard.Core.Engine;
 using SpaceGuard.Core.Models;
+using SpaceGuard.Core.Safety;
 using SpaceGuard.Core.Services;
 using SpaceGuard.UI.Helpers;
 
@@ -49,7 +50,11 @@ public partial class App : Application
             }
 
             var logger = new LoggerService();
-            var sysOps = new SystemOperations(logger);
+            var pathSystem = new WindowsPathSystem();
+            var pathGuard = new PathGuard(pathSystem);
+            var recycleBin = new WindowsRecycleBinBackend();
+            var safeDeleter = new SafeDeleter(pathGuard, pathSystem, recycleBin, logger);
+            var sysOps = new SystemOperations(logger, safeDeleter);
             var verifier = new SafetyVerifier(logger);
             var detection = new DetectionEngine(sysOps, verifier, logger);
             var removal = new RemovalEngine(sysOps, logger);

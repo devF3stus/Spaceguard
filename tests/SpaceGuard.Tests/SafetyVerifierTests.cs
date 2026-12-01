@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using SpaceGuard.Core.Engine;
 using SpaceGuard.Core.Models;
 using SpaceGuard.Core.Services;
@@ -13,7 +15,7 @@ public class SafetyVerifierTests
 
     public SafetyVerifierTests()
     {
-        var logger = new LoggerService();
+        var logger = new LoggerService(Path.Combine(Path.GetTempPath(), $"SpaceGuard.Test.{Guid.NewGuid():N}.log"));
         _verifier = new SafetyVerifier(logger);
         _verifiedInstallDirs = new List<string> { @"C:\Program Files\Cold Turkey" };
     }

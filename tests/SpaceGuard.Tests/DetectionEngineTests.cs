@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using SpaceGuard.Core.Engine;
 using SpaceGuard.Core.Models;
@@ -13,7 +15,7 @@ public class DetectionEngineTests
     public async Task Test_EndToEnd_Detection_Discovers_Verified_Items()
     {
         var mockOps = new MockSystemOperations();
-        var logger = new LoggerService();
+        var logger = new LoggerService(Path.Combine(Path.GetTempPath(), $"SpaceGuard.Test.{Guid.NewGuid():N}.log"));
         var safetyVerifier = new SafetyVerifier(logger);
         var detectionEngine = new DetectionEngine(mockOps, safetyVerifier, logger);
 

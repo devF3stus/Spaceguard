@@ -1,0 +1,97 @@
+<Window x:Class="SpaceGuard.UI.Views.PreDeleteSummaryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Review Before Moving to Recycle Bin"
+        Width="660"
+        MaxHeight="640"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Background="#0F1117"
+        Foreground="#E6EDF3"
+        FontFamily="Segoe UI, Segoe UI Variable, sans-serif">
+
+    <Border Padding="22">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" MaxHeight="260" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Margin="0,0,0,14">
+                <TextBlock x:Name="HeadlineText" FontSize="20" FontWeight="Bold" Foreground="#F0F6FC" TextWrapping="Wrap" />
+                <TextBlock x:Name="SubheadlineText" FontSize="13" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,6,0,0" />
+            </StackPanel>
+
+            <WrapPanel Grid.Row="1" Margin="0,0,0,14">
+                <Border Background="#1B4721" CornerRadius="6" Padding="10,6" Margin="0,0,8,0">
+                    <TextBlock x:Name="SafePillText" FontWeight="SemiBold" Foreground="#3FB950" />
+                </Border>
+                <Border Background="#4A3410" CornerRadius="6" Padding="10,6" Margin="0,0,8,0">
+                    <TextBlock x:Name="CautionPillText" FontWeight="SemiBold" Foreground="#E3B341" />
+                </Border>
+                <Border Background="#2D333B" CornerRadius="6" Padding="10,6">
+                    <TextBlock x:Name="ProtectedPillText" FontWeight="SemiBold" Foreground="#8B949E" />
+                </Border>
+            </WrapPanel>
+
+            <Border x:Name="CautionSection" Grid.Row="2" Background="#161B22" BorderBrush="#D29922" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <TextBlock Grid.Row="0"
+                               Text="⚠ Selected Caution items require your review:"
+                               FontWeight="Bold"
+                               Foreground="#E3B341"
+                               Margin="0,0,0,8" />
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="CautionItemsList">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="4,6">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#F0F6FC" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding SizeDisplay}" Foreground="#E3B341" FontWeight="SemiBold" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Path}" FontSize="11" Foreground="#58A6FF" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Reason}" FontSize="11" Foreground="#C9D1D9" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <CheckBox x:Name="CautionAckCheckBox"
+                      Grid.Row="3"
+                      Foreground="#E3B341"
+                      FontWeight="SemiBold"
+                      Margin="0,0,0,14"
+                      Checked="CautionAckCheckBox_Changed"
+                      Unchecked="CautionAckCheckBox_Changed">
+                <TextBlock x:Name="CautionAckText" TextWrapping="Wrap" />
+            </CheckBox>
+
+            <Grid Grid.Row="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Cancel" Click="Cancel_Click" Margin="0,0,10,0" MinWidth="100" />
+                <Button x:Name="ConfirmButton" Grid.Column="2" Style="{StaticResource DangerButtonStyle}" Click="Confirm_Click" MinWidth="190" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

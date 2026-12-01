@@ -15,6 +15,7 @@ using System.Threading.Tasks;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Common;
 using SpaceGuard.Core.Models;
+using SpaceGuard.Core.Safety;
 using Microsoft.Win32;
 using Microsoft.Win32.TaskScheduler;
 
@@ -23,24 +24,12 @@ namespace SpaceGuard.Core.Services;
 public class SystemOperations : ISystemOperations
 {
     private readonly ILoggerService _logger;
+    private readonly SafeDeleter _safeDeleter;
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct RecycleBinInfo
-    {
-        public uint Size;
-        public ulong SizeBytes;
-        public ulong FileCount;
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SHQueryRecycleBin(string? rootPath, ref RecycleBinInfo info);
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    private static extern int SHEmptyRecycleBin(IntPtr owner, string? rootPath, uint flags);
-
-    public SystemOperations(ILoggerService logger)
+    public SystemOperations(ILoggerService logger, SafeDeleter? safeDeleter = null)
     {
         _logger = logger;
+        _safeDeleter = safeDeleter ?? new SafeDeleter(logger);
     }
 
     public bool IsRunningAsAdministrator()
@@ -1086,7 +1075,7 @@ public class SystemOperations : ISystemOperations
                 catch { }
             }
             if (!Directory.EnumerateFileSystemEntries(directory).Any())
-                Directory.Delete(directory, recursive: false);
+                _safeDeleter.Delete(directory, "Empty directory cleanup", SafetyTier.Safe, cancellationToken: cancellationToken);
             return !Directory.Exists(directory) || !Directory.EnumerateFileSystemEntries(directory).Any();
         }
         try
@@ -1104,113 +1093,19 @@ public class SystemOperations : ISystemOperations
         }
     }
 
-    public long GetRecycleBinSize()
-    {
-        ulong total = 0;
-        foreach (string drive in DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => d.RootDirectory.FullName))
-        {
-            try
-            {
-                var info = new RecycleBinInfo { Size = (uint)Marshal.SizeOf<RecycleBinInfo>() };
-                if (SHQueryRecycleBin(drive, ref info) == 0)
-                    total = ulong.MaxValue - total < info.SizeBytes ? ulong.MaxValue : total + info.SizeBytes;
-            }
-            catch { }
-        }
-        return total > long.MaxValue ? long.MaxValue : (long)total;
-    }
+    public long GetRecycleBinSize() => _safeDeleter.GetRecycleBinSizeBytes();
 
-    public bool DeleteFileForCleanup(string path)
-    {
-        if (!File.Exists(path)) return true;
-        try
-        {
-            File.Delete(path);
-            _logger.LogAudit("CleanupDeleteFile", path, "Success", "Deleted known temporary/cache file");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning($"Could not delete cleanup file '{path}': {ex.Message}");
-            _logger.LogAudit("CleanupDeleteFile", path, "Failed", ex.Message);
-            return false;
-        }
-    }
+    public bool DeleteFileForCleanup(string path) =>
+        _safeDeleter.Delete(path, "Cleanup", SafetyTier.Safe).Succeeded;
 
-    public bool EmptyRecycleBin()
-    {
-        const uint noConfirmation = 0x00000001;
-        const uint noProgressUi = 0x00000002;
-        const uint noSound = 0x00000004;
-        int result = SHEmptyRecycleBin(IntPtr.Zero, null, noConfirmation | noProgressUi | noSound);
-        bool succeeded = result == 0;
-        _logger.LogAudit("EmptyRecycleBin", "All drives", succeeded ? "Success" : "Failed", $"Shell result: 0x{result:X8}");
-        return succeeded;
-    }
+    public bool EmptyRecycleBin() =>
+        _safeDeleter.EmptyRecycleBin(userConfirmed: true).Succeeded;
 
-    public bool DeleteDirectorySafely(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) return true;
+    public bool DeleteDirectorySafely(string path) =>
+        _safeDeleter.Delete(path, "Directory removal", SafetyTier.Caution).Succeeded;
 
-        // Safety check against deleting root or Windows system directories
-        string fullPath = Path.GetFullPath(path).TrimEnd('\\');
-        foreach (var sysDir in Constants.ProtectedSystemDirectories)
-        {
-            if (string.Equals(fullPath, sysDir, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException($"CRITICAL SAFETY VIOLATION: Attempted to delete protected directory '{fullPath}'");
-            }
-        }
-
-        _logger.LogInfo($"Deleting directory: {fullPath}...");
-
-        try
-        {
-            // Clear readonly attributes recursively
-            var dir = new DirectoryInfo(fullPath);
-            SetAttributesNormal(dir);
-
-            dir.Delete(recursive: true);
-            _logger.LogAudit("DeleteDirectorySafely", fullPath, "Success", "Directory deleted recursively");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"Failed to delete directory '{fullPath}'", ex);
-            return false;
-        }
-    }
-
-    private void SetAttributesNormal(DirectoryInfo dir)
-    {
-        dir.Attributes = FileAttributes.Normal;
-        foreach (var subDir in dir.GetDirectories())
-        {
-            try { SetAttributesNormal(subDir); } catch { }
-        }
-        foreach (var file in dir.GetFiles())
-        {
-            try { file.Attributes = FileAttributes.Normal; } catch { }
-        }
-    }
-
-    public bool DeleteFileSafely(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return true;
-
-        try
-        {
-            File.SetAttributes(path, FileAttributes.Normal);
-            File.Delete(path);
-            _logger.LogAudit("DeleteFileSafely", path, "Success", "File deleted");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError($"Failed to delete file '{path}'", ex);
-            return false;
-        }
-    }
+    public bool DeleteFileSafely(string path) =>
+        _safeDeleter.Delete(path, "File removal", SafetyTier.Caution).Succeeded;
 
     public IReadOnlyList<string> GetStartMenuShortcuts()
     {

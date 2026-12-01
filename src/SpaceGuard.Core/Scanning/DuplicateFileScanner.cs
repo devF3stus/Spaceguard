@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using SpaceGuard.Core.Abstractions;
+using SpaceGuard.Core.Safety;
+
+namespace SpaceGuard.Core.Scanning;
+
+/// <summary>
+/// Duplicate file scanner using 3-stage verification:
+/// 1) exact file size, 2) 64 KB head+tail partial SHA-256, 3) full SHA-256.
+/// Marks one copy per group as Keep (<see cref="CleanupItem.IsRecommendedKeep"/>) and never auto-selects all copies.
+/// </summary>
+public sealed class DuplicateFileScanner : IScanner
+{
+    private const int PartialChunkBytes = 65_536;
+
+    private static readonly HashSet<string> PhotoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif",
+        ".raw", ".cr2", ".cr3", ".nef", ".arw", ".dng", ".orf", ".rw2", ".raf"
+    };
+
+    private sealed record FileCandidate(string Path, long SizeBytes, DateTime LastWriteTimeUtc);
+
+    private readonly TierClassifier _classifier;
+    private readonly ILoggerService _logger;
+
+    public DuplicateFileScanner(TierClassifier classifier, ILoggerService logger)
+    {
+        _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public string Id => "duplicates";
+    public string Name => "Exact duplicates";
+    public string Subtitle => "Size → 64 KB partial hash → full SHA-256 · Keep one copy and recycle the rest";
+    public string Description => "Find exact duplicate files using three-stage SHA-256 verification. One copy in every group is marked Keep and never auto-selected.";
+    public string EstimatedDuration => "~10–40 sec";
+    public ScanRiskBadge RiskBadge => ScanRiskBadge.Medium;
+    public bool ShowWindowsSafetyBanner => false;
+    public bool RequiresRootSelection => true;
+
+    public async IAsyncEnumerable<CleanupItem> ScanAsync(
+        ScanRequest request,
+        IProgress<ScanProgress>? progress = null,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        string[] roots = NormalizeNonOverlappingRoots(request.TargetRoots);
+        if (roots.Length == 0)
+            yield break;
+
+        int foldersChecked = 0;
+        int filesEnumerated = 0;
+
+        progress?.Report(new ScanProgress { StatusText = "Stage 1/3: Indexing file sizes…" });
+
+        var candidatesBySize = await Task.Run(() =>
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var bySize = new Dictionary<long, List<FileCandidate>>();
+            var enumOptions = new EnumerationOptions
+            {
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = false,
+                ReturnSpecialDirectories = false
+            };
+
+            foreach (string root in roots)
+            {
+                var stack = new Stack<string>();
+                stack.Push(root);
+
+                while (stack.Count > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string current = stack.Pop();
+                    int fc = Interlocked.Increment(ref foldersChecked);
+
+                    IEnumerable<FileSystemInfo> entries;
+                    try
+                    {
+                        entries = new DirectoryInfo(current).EnumerateFileSystemInfos("*", enumOptions);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    foreach (FileSystemInfo entry in entries)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        try
+                        {
+                            if (SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes))
+                                continue;
+
+                            if (entry is DirectoryInfo dir)
+                            {
+                                stack.Push(dir.FullName);
+                                continue;
+                            }
+
+                            if (entry is FileInfo file)
+                            {
+                                long len = file.Length;
+                                if (len <= 0)
+                                    continue;
+
+                                string full = Path.GetFullPath(file.FullName);
+                                if (!seen.Add(full))
+                                    continue;
+
+                                filesEnumerated++;
+                                if (!bySize.TryGetValue(len, out var bucket))
+                                {
+                                    bucket = new List<FileCandidate>();
+                                    bySize[len] = bucket;
+                                }
+                                bucket.Add(new FileCandidate(full, len, file.LastWriteTimeUtc));
+                            }
+                        }
+                        catch { }
+                    }
+
+                    if (fc % 200 == 0)
+                    {
+                        progress?.Report(new ScanProgress
+                        {
+                            StatusText = $"Stage 1/3: Indexed {filesEnumerated:N0} files…",
+                            FoldersChecked = fc
+                        });
+                    }
+                }
+            }
+
+            return bySize.Values.Where(b => b.Count > 1).ToArray();
+        }, cancellationToken).ConfigureAwait(false);
+
+        int stage2Total = candidatesBySize.Sum(g => g.Count);
+        int stage2Done = 0;
+        var partialBuckets = new List<List<FileCandidate>>();
+
+        foreach (List<FileCandidate> sizeGroup in candidatesBySize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var byPartial = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
+
+            foreach (FileCandidate file in sizeGroup)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                stage2Done++;
+                if (stage2Done % 25 == 0 || stage2Done == stage2Total)
+                {
+                    progress?.Report(new ScanProgress
+                    {
+                        StatusText = $"Stage 2/3: Partial hash ({stage2Done:N0} / {stage2Total:N0})…",
+                        FoldersChecked = foldersChecked,
+                        PercentComplete = StorageMetrics.ComputePercent(stage2Done, Math.Max(1, stage2Total)) * 0.5
+                    });
+                }
+
+                try
+                {
+                    string partialHash = await ComputePartialSha256Async(file.Path, file.SizeBytes, cancellationToken).ConfigureAwait(false);
+                    if (!byPartial.TryGetValue(partialHash, out var list))
+                    {
+                        list = new List<FileCandidate>();
+                        byPartial[partialHash] = list;
+                    }
+                    list.Add(file);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
+                }
+            }
+
+            foreach (var bucket in byPartial.Values.Where(b => b.Count > 1))
+                partialBuckets.Add(bucket);
+        }
+
+        int stage3Total = partialBuckets.Sum(b => b.Count);
+        int stage3Done = 0;
+        int groupsFound = 0;
+        long totalWasteBytes = 0;
+
+        foreach (List<FileCandidate> bucket in partialBuckets.OrderByDescending(b => b[0].SizeBytes))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var byFullHash = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
+
+            foreach (FileCandidate file in bucket)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                stage3Done++;
+                progress?.Report(new ScanProgress
+                {
+                    StatusText = $"Stage 3/3: Full SHA-256 ({stage3Done:N0} / {stage3Total:N0}): {Path.GetFileName(file.Path)}",
+                    FoldersChecked = foldersChecked,
+                    ItemsFound = groupsFound,
+                    BytesFound = totalWasteBytes,
+                    PercentComplete = 50.0 + StorageMetrics.ComputePercent(stage3Done, Math.Max(1, stage3Total)) * 0.5
+                });
+
+                try
+                {
+                    string fullHash = await ComputeFullSha256Async(file.Path, cancellationToken).ConfigureAwait(false);
+                    if (!byFullHash.TryGetValue(fullHash, out var matches))
+                    {
+                        matches = new List<FileCandidate>();
+                        byFullHash[fullHash] = matches;
+                    }
+                    matches.Add(file);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
+                }
+            }
+
+            foreach (var (fullHash, matches) in byFullHash.Where(kvp => kvp.Value.Count > 1))
+            {
+                CleanupItem groupItem = BuildDuplicateGroupItem(fullHash, matches);
+                groupsFound++;
+                totalWasteBytes = StorageMetrics.AddSaturated(totalWasteBytes, groupItem.SizeBytes);
+                yield return groupItem;
+            }
+        }
+
+        progress?.Report(new ScanProgress
+        {
+            StatusText = $"Duplicate scan complete · {groupsFound:N0} group(s) found",
+            FoldersChecked = foldersChecked,
+            ItemsFound = groupsFound,
+            BytesFound = totalWasteBytes,
+            PercentComplete = 100
+        });
+    }
+
+    private CleanupItem BuildDuplicateGroupItem(string fullHash, List<FileCandidate> matches)
+    {
+        var ordered = matches
+            .OrderBy(m => m.LastWriteTimeUtc)
+            .ThenBy(m => m.Path.Length)
+            .ThenBy(m => m.Path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        bool allPhotos = ordered.All(m => PhotoExtensions.Contains(Path.GetExtension(m.Path)));
+        string category = allPhotos ? "Duplicate photos" : "Duplicate files";
+        long sizePerFile = ordered[0].SizeBytes;
+        long wasteBytes = 0;
+        for (int i = 1; i < ordered.Length; i++)
+            wasteBytes = StorageMetrics.AddSaturated(wasteBytes, sizePerFile);
+
+        var children = new List<CleanupItem>(ordered.Length);
+        string keeperPath = ordered[0].Path;
+
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            FileCandidate copy = ordered[i];
+            bool isKeeper = i == 0;
+            TierClassification cls = _classifier.Classify(copy.Path, new ClassificationContext(IsDirectory: false));
+            SafetyTier childTier = cls.Tier == SafetyTier.Protected ? SafetyTier.Protected : SafetyTier.Caution;
+
+            string reason = childTier == SafetyTier.Protected
+                ? cls.Reason
+                : isKeeper
+                    ? "Recommended copy to keep (oldest / shortest path). Never auto-selected."
+                    : $"Exact duplicate of '{keeperPath}' (SHA-256 verified). Select to move to Recycle Bin.";
+
+            var meta = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["DuplicateRole"] = isKeeper ? "Keep" : "Duplicate",
+                ["Sha256"] = fullHash
+            };
+
+            children.Add(new CleanupItem
+            {
+                Id = CleanupItem.BuildId(category, copy.Path),
+                Name = isKeeper ? $"{Path.GetFileName(copy.Path)} [KEEP]" : Path.GetFileName(copy.Path),
+                Path = copy.Path,
+                SizeBytes = sizePerFile,
+                IsDirectory = false,
+                Category = category,
+                Tier = childTier,
+                Reason = reason,
+                LastModifiedUtc = copy.LastWriteTimeUtc,
+                FileCount = 1,
+                GroupKey = fullHash,
+                IsRecommendedKeep = isKeeper,
+                Metadata = meta
+            });
+        }
+
+        return new CleanupItem
+        {
+            Id = CleanupItem.BuildId(category, fullHash),
+            Name = $"{Path.GetFileName(keeperPath)} ({ordered.Length} identical copies)",
+            Path = keeperPath,
+            SizeBytes = wasteBytes,
+            IsDirectory = false,
+            IsContainerOnly = true,
+            Category = category,
+            Tier = SafetyTier.Caution,
+            Reason = $"{ordered.Length} identical copies ({StorageMetrics.FormatBytes(sizePerFile)} each, SHA-256 verified). One copy is marked Keep; select extra copies to recycle.",
+            LastModifiedUtc = ordered[0].LastWriteTimeUtc,
+            FileCount = ordered.Length,
+            GroupKey = fullHash,
+            Children = children
+        };
+    }
+
+    private static async Task<string> ComputePartialSha256Async(string path, long sizeBytes, CancellationToken cancellationToken)
+    {
+        if (sizeBytes <= PartialChunkBytes * 2L)
+            return await ComputeFullSha256Async(path, cancellationToken).ConfigureAwait(false);
+
+        await using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            PartialChunkBytes,
+            FileOptions.Asynchronous);
+
+        byte[] buffer = new byte[PartialChunkBytes * 2 + 8];
+        int headRead = await ReadExactOrEofAsync(stream, buffer.AsMemory(0, PartialChunkBytes), cancellationToken).ConfigureAwait(false);
+        stream.Seek(-PartialChunkBytes, SeekOrigin.End);
+        int tailRead = await ReadExactOrEofAsync(stream, buffer.AsMemory(PartialChunkBytes, PartialChunkBytes), cancellationToken).ConfigureAwait(false);
+        BitConverter.TryWriteBytes(buffer.AsSpan(PartialChunkBytes * 2, 8), sizeBytes);
+
+        byte[] hash = SHA256.HashData(buffer.AsSpan(0, PartialChunkBytes * 2 + 8));
+        return $"{headRead}:{tailRead}:{Convert.ToHexString(hash)}";
+    }
+
+    private static async Task<string> ComputeFullSha256Async(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(
+            path,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            65_536,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash);
+    }
+
+    private static async Task<int> ReadExactOrEofAsync(Stream stream, Memory<byte> dest, CancellationToken cancellationToken)
+    {
+        int total = 0;
+        while (total < dest.Length)
+        {
+            int read = await stream.ReadAsync(dest[total..], cancellationToken).ConfigureAwait(false);
+            if (read == 0) break;
+            total += read;
+        }
+        return total;
+    }
+
+    private static string[] NormalizeNonOverlappingRoots(IReadOnlyList<string>? roots)
+    {
+        if (roots == null || roots.Count == 0)
+            return Array.Empty<string>();
+
+        var ordered = roots
+            .Where(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r))
+            .Select(r => Path.GetFullPath(r).TrimEnd('\\'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(r => r.Length)
+            .ToArray();
+
+        var accepted = new List<string>();
+        foreach (string r in ordered)
+        {
+            string norm = r.Length == 2 && r[1] == ':' ? r + "\\" : r;
+            if (!accepted.Any(a => IsSameOrDescendant(norm, a)))
+                accepted.Add(norm);
+        }
+        return accepted.ToArray();
+    }
+
+    private static bool IsSameOrDescendant(string candidate, string root)
+    {
+        string c = candidate.TrimEnd('\\');
+        string r = root.TrimEnd('\\');
+        return string.Equals(c, r, StringComparison.OrdinalIgnoreCase) ||
+               c.StartsWith(r + "\\", StringComparison.OrdinalIgnoreCase);
+    }
+}

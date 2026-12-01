@@ -1,0 +1,128 @@
+<UserControl x:Class="SpaceGuard.UI.Views.CleanupCompletionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid MaxWidth="900" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" MaxHeight="260" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
+            <TextBlock Text="{Binding Headline}" FontSize="24" FontWeight="Bold" Foreground="#F0F6FC" />
+            <TextBlock Text="{Binding StatusMessage}" FontSize="13" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,6,0,0" />
+        </StackPanel>
+
+        <!-- Dual counter cards -->
+        <Grid Grid.Row="1" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource CardStyle}" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="Moved to Recycle Bin" FontSize="12" FontWeight="SemiBold" Foreground="#8B949E" />
+                    <TextBlock Text="{Binding MovedToRecycleBinDisplay}" FontSize="28" FontWeight="Bold" Foreground="#58A6FF" Margin="0,6,0,4" />
+                    <TextBlock Text="{Binding RecycledCount, StringFormat='{}{0:N0} item(s) moved. Moving items to the Recycle Bin keeps them recoverable and does NOT free disk space yet.'}"
+                               FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="1" Style="{StaticResource CardStyle}" Margin="8,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="Space actually freed" FontSize="12" FontWeight="SemiBold" Foreground="#8B949E" />
+                    <TextBlock Text="{Binding SpaceActuallyFreedDisplay}" FontSize="28" FontWeight="Bold" Foreground="#3FB950" Margin="0,6,0,4" />
+                    <TextBlock Text="Only permanently emptying the Recycle Bin reclaims physical disk space."
+                               FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Opt-in Empty Recycle Bin card -->
+        <Border Grid.Row="2" Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                    <TextBlock Text="Ready to reclaim the space permanently?" FontSize="15" FontWeight="Bold" Foreground="#F0F6FC" />
+                    <TextBlock Text="Emptying the Recycle Bin permanently deletes its contents across your drives and cannot be undone."
+                               FontSize="12" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        Style="{StaticResource DangerButtonStyle}"
+                        Content="{Binding EmptyBinButtonText}"
+                        Command="{Binding EmptyRecycleBinCommand}"
+                        VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Per-item failures / skipped / refused list -->
+        <Border Grid.Row="3" Style="{StaticResource CardStyle}" Margin="0,0,0,14"
+                Visibility="{Binding HasProblemItems, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                    <TextBlock Text="Items skipped, refused, or failed" FontSize="14" FontWeight="Bold" Foreground="#E3B341" VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Right"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Content="↻ Retry failed items"
+                            Command="{Binding RetryFailedCommand}"
+                            Visibility="{Binding CanRetryFailed, Converter={StaticResource BoolToVis}}"
+                            Padding="10,5" FontSize="12" />
+                </DockPanel>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding ProblemItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="#30363D" BorderThickness="0,0,0,1" Padding="6,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Background="#2D333B" CornerRadius="4" Padding="6,2" Margin="0,0,10,0" VerticalAlignment="Top">
+                                            <TextBlock Text="{Binding Outcome}" FontSize="11" FontWeight="SemiBold" Foreground="#E3B341" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Path}" FontSize="12" Foreground="#E6EDF3" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Message}" FontSize="11" Foreground="#8B949E" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Footer actions -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Style="{StaticResource SecondaryButtonStyle}" Content="📄 Open Audit Log" Command="{Binding OpenAuditLogCommand}" />
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="Back to results" Command="{Binding BackToResultsCommand}" Margin="0,0,10,0" MinWidth="130" />
+                <Button Style="{StaticResource PrimaryButtonStyle}" Content="Home" Command="{Binding ReturnHomeCommand}" MinWidth="110" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,117 @@
+<UserControl x:Class="SpaceGuard.UI.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="920" Margin="0,0,4,12">
+            <DockPanel Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Settings &amp; Safety Controls" FontSize="22" FontWeight="Bold" Foreground="#F0F6FC" />
+                    <TextBlock Text="{Binding SettingsFilePath, StringFormat='Persisted to: {0}'}" FontSize="12" Foreground="#8B949E" Margin="0,3,0,0" />
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButtonStyle}" Content="← Back to Home"
+                        Command="{Binding ReturnHomeCommand}" VerticalAlignment="Center" Padding="14,7" FontSize="13" />
+            </DockPanel>
+
+            <!-- 1. User Exclusions ("Never touch") -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="User Exclusions (&quot;Never touch&quot;)" FontSize="16" FontWeight="Bold" Foreground="#F0F6FC" />
+                    <TextBlock Text="Paths listed here are enforced inside PathGuard. SpaceGuard will refuse to delete or clean any item inside these locations."
+                               FontSize="12" Foreground="#8B949E" TextWrapping="Wrap" Margin="0,4,0,12" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding NewExclusionPath, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Enter a full folder or file path to exclude" Margin="0,0,8,0" />
+                        <Button Grid.Column="1" Style="{StaticResource SecondaryButtonStyle}" Content="Browse…" Command="{Binding BrowseFolderCommand}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,0" />
+                        <Button Grid.Column="2" Style="{StaticResource PrimaryButtonStyle}" Content="Add exclusion" Command="{Binding AddExclusionCommand}"
+                                Padding="14,7" FontSize="12" />
+                    </Grid>
+
+                    <Border Background="#0D1117" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="8" MinHeight="90" MaxHeight="200">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Exclusions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#21262D" BorderThickness="0,0,0,1" Padding="6,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding}" Foreground="#E6EDF3" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding}" />
+                                                <Button Grid.Column="1" Style="{StaticResource CompactButtonStyle}" Content="Remove"
+                                                        Command="{Binding DataContext.RemoveExclusionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. Age Thresholds, Dry Run & Confirmation Strictness -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="Scan Thresholds &amp; Confirmation Behavior" FontSize="16" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,0,0,12" />
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Stale project threshold (days)" Foreground="#C9D1D9" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding StaleProjectDaysText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" Text="Default age filter for stale developer projects." Foreground="#8B949E" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Old installer threshold (days)" Foreground="#C9D1D9" VerticalAlignment="Center" />
+                        <TextBox Grid.Column="1" Style="{StaticResource DarkTextBoxStyle}" Text="{Binding OldInstallerDaysText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Column="2" Text="Highlights downloaded installers older than this many days." Foreground="#8B949E" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0" />
+                    </Grid>
+
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Confirmation strictness" Foreground="#C9D1D9" VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding StrictnessOptions}" SelectedItem="{Binding SelectedStrictness}" DisplayMemberPath="Label" />
+                    </Grid>
+
+                    <CheckBox IsChecked="{Binding DefaultDryRun}" Content="Start SpaceGuard with Dry Run enabled by default" Foreground="#E6EDF3" Margin="0,0,0,14" />
+
+                    <DockPanel>
+                        <TextBlock Text="{Binding StatusMessage}" Foreground="#3FB950" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButtonStyle}" Content="Save settings" Command="{Binding SaveCommand}" Padding="18,8" FontSize="13" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. Recycle Bin Behavior Explanation -->
+            <Border Background="#1C2128" BorderBrush="#388BFD" BorderThickness="1" CornerRadius="8" Padding="16">
+                <StackPanel>
+                    <TextBlock Text="How SpaceGuard handles deletions &amp; the Recycle Bin" FontSize="15" FontWeight="Bold" Foreground="#58A6FF" Margin="0,0,0,6" />
+                    <TextBlock Text="• All cleanup deletions go exclusively through SafeDeleter and are sent to the Windows Recycle Bin so you can recover items if needed.&#x0a;• Moving items to the Recycle Bin does not free physical disk space immediately. After cleanup, SpaceGuard lets you opt in to Empty Recycle Bin (with an explicit permanent-delete confirmation).&#x0a;• Items larger than your drive's Recycle Bin limit, items on removable/network drives, symlinks/junctions, and protected Windows locations are refused—never permanently deleted as a fallback."
+                               FontSize="12" Foreground="#C9D1D9" TextWrapping="Wrap" LineHeight="19" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

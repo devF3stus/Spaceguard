@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using SpaceGuard.Core.Engine;
 using SpaceGuard.Core.Models;
 using SpaceGuard.Core.Services;
@@ -12,7 +14,7 @@ public class RemovalPlanTests
 
     public RemovalPlanTests()
     {
-        var logger = new LoggerService();
+        var logger = new LoggerService(Path.Combine(Path.GetTempPath(), $"SpaceGuard.Test.{Guid.NewGuid():N}.log"));
         var mockOps = new MockSystemOperations();
         _removalEngine = new RemovalEngine(mockOps, logger);
     }

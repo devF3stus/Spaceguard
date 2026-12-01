@@ -1,5 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace SpaceGuard.Core.Common;
 
@@ -14,7 +16,7 @@ internal static class NativeMethods
     public static extern IntPtr OpenProcess(uint processAccess, bool bInheritHandle, int processId);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool QueryFullProcessImageName(IntPtr hProcess, int flags, [Out] System.Text.StringBuilder lpExeName, ref int lpdwSize);
+    public static extern bool QueryFullProcessImageName(IntPtr hProcess, int flags, [Out] StringBuilder lpExeName, ref int lpdwSize);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -78,4 +80,237 @@ internal static class NativeMethods
     [DllImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool CloseServiceHandle(IntPtr hSCObject);
+
+    // Path Resolution & Volume Inspection
+    public const uint FILE_SHARE_READ = 0x00000001;
+    public const uint FILE_SHARE_WRITE = 0x00000002;
+    public const uint FILE_SHARE_DELETE = 0x00000004;
+    public const uint OPEN_EXISTING = 3;
+    public const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+    public const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+    public const uint VOLUME_NAME_DOS = 0x0;
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern SafeFileHandle CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetFinalPathNameByHandleW(
+        SafeFileHandle hFile,
+        [Out] char[] lpszFilePath,
+        uint cchFilePath,
+        uint dwFlags);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetVolumeNameForVolumeMountPointW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetVolumeNameForVolumeMountPointW(
+        string lpszVolumeMountPoint,
+        [Out] StringBuilder lpszVolumeName,
+        uint cchBufferLength);
+
+    // NTFS USN/MFT & Fast Win32 Enumeration
+    public const uint GENERIC_READ = 0x80000000;
+    public const uint FSCTL_QUERY_USN_JOURNAL = 0x000900F4;
+    public const uint FSCTL_ENUM_USN_DATA = 0x000900B3;
+    public const uint FIND_FIRST_EX_LARGE_FETCH = 0x00000002;
+    public static readonly IntPtr INVALID_HANDLE_VALUE = new(-1);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct USN_JOURNAL_DATA_V0
+    {
+        public ulong UsnJournalID;
+        public long FirstUsn;
+        public long NextUsn;
+        public long LowestValidUsn;
+        public long MaxUsn;
+        public ulong MaximumSize;
+        public ulong AllocationDelta;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MFT_ENUM_DATA_V0
+    {
+        public ulong StartFileReferenceNumber;
+        public long LowUsn;
+        public long HighUsn;
+    }
+
+    public enum FINDEX_INFO_LEVELS
+    {
+        FindExInfoStandard = 0,
+        FindExInfoBasic = 1
+    }
+
+    public enum FINDEX_SEARCH_OPS
+    {
+        FindExSearchNameMatch = 0
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WIN32_FIND_DATAW
+    {
+        public uint dwFileAttributes;
+        public uint ftCreationTimeLow;
+        public uint ftCreationTimeHigh;
+        public uint ftLastAccessTimeLow;
+        public uint ftLastAccessTimeHigh;
+        public uint ftLastWriteTimeLow;
+        public uint ftLastWriteTimeHigh;
+        public uint nFileSizeHigh;
+        public uint nFileSizeLow;
+        public uint dwReserved0;
+        public uint dwReserved1;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string cFileName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+        public string cAlternateFileName;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControlQueryUsn(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        out USN_JOURNAL_DATA_V0 lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControlEnumUsn(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        ref MFT_ENUM_DATA_V0 lpInBuffer,
+        uint nInBufferSize,
+        [Out] byte[] lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", EntryPoint = "FindFirstFileExW", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr FindFirstFileExW(
+        string lpFileName,
+        FINDEX_INFO_LEVELS fInfoLevelId,
+        out WIN32_FIND_DATAW lpFindFileData,
+        FINDEX_SEARCH_OPS fSearchOp,
+        IntPtr lpSearchFilter,
+        uint dwAdditionalFlags);
+
+    [DllImport("kernel32.dll", EntryPoint = "FindNextFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FindNextFileW(
+        IntPtr hFindFile,
+        out WIN32_FIND_DATAW lpFindFileData);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool FindClose(IntPtr hFindFile);
+
+    // Shell Recycle Bin & File Operations
+    public const uint SHERB_NOCONFIRMATION = 0x00000001;
+    public const uint SHERB_NOPROGRESSUI = 0x00000002;
+    public const uint SHERB_NOSOUND = 0x00000004;
+
+    public const uint FOF_SILENT = 0x0004;
+    public const uint FOF_NOCONFIRMATION = 0x0010;
+    public const uint FOF_ALLOWUNDO = 0x0040;
+    public const uint FOF_NOERRORUI = 0x0400;
+    public const uint FOFX_RECYCLEONDELETE = 0x00080000;
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct SHQUERYRBINFO
+    {
+        public uint cbSize;
+        public ulong i64Size;
+        public ulong i64NumItems;
+    }
+
+    [DllImport("shell32.dll", EntryPoint = "SHQueryRecycleBinW", CharSet = CharSet.Unicode)]
+    public static extern int SHQueryRecycleBinW(string? pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+
+    [DllImport("shell32.dll", EntryPoint = "SHEmptyRecycleBinW", CharSet = CharSet.Unicode)]
+    public static extern int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    public static extern int SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv);
+
+    public static readonly Guid CLSID_FileOperation = new("3ad05575-8857-4850-9277-11b85bdb8e09");
+    public static readonly Guid IID_IShellItem = new("43826d1e-e718-42ee-bc55-a1e261c37bfe");
+
+    [ComImport]
+    [Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IShellItem
+    {
+        [PreserveSig]
+        int BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+        [PreserveSig]
+        int GetParent(out IShellItem ppsi);
+        [PreserveSig]
+        int GetDisplayName(uint sigdnName, out IntPtr ppszName);
+        [PreserveSig]
+        int GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+        [PreserveSig]
+        int Compare(IShellItem psi, uint hint, out int piOrder);
+    }
+
+    [ComImport]
+    [Guid("947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IFileOperation
+    {
+        [PreserveSig]
+        int Advise(IntPtr pfops, out uint pdwCookie);
+        [PreserveSig]
+        int Unadvise(uint dwCookie);
+        [PreserveSig]
+        int SetOperationFlags(uint dwOperationFlags);
+        [PreserveSig]
+        int SetProgressMessage([MarshalAs(UnmanagedType.LPWStr)] string pszMessage);
+        [PreserveSig]
+        int SetProgressDialog(IntPtr popd);
+        [PreserveSig]
+        int SetProperties(IntPtr pproparray);
+        [PreserveSig]
+        int SetOwnerWindow(IntPtr hwndOwner);
+        [PreserveSig]
+        int ApplyPropertiesToItem(IShellItem psiItem);
+        [PreserveSig]
+        int ApplyPropertiesToItems(IntPtr punkItems);
+        [PreserveSig]
+        int RenameItem(IShellItem psiItem, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, IntPtr pfopsItem);
+        [PreserveSig]
+        int RenameItems(IntPtr pUnkItems, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName);
+        [PreserveSig]
+        int MoveItem(IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, IntPtr pfopsItem);
+        [PreserveSig]
+        int MoveItems(IntPtr punkItems, IShellItem psiDestinationFolder);
+        [PreserveSig]
+        int CopyItem(IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszCopyName, IntPtr pfopsItem);
+        [PreserveSig]
+        int CopyItems(IntPtr punkItems, IShellItem psiDestinationFolder);
+        [PreserveSig]
+        int DeleteItem(IShellItem psiItem, IntPtr pfopsItem);
+        [PreserveSig]
+        int DeleteItems(IntPtr punkItems);
+        [PreserveSig]
+        int NewItem(IShellItem psiDestinationFolder, uint dwFileAttributes, [MarshalAs(UnmanagedType.LPWStr)] string pszName, [MarshalAs(UnmanagedType.LPWStr)] string pszTemplateName, IntPtr pfopsItem);
+        [PreserveSig]
+        int PerformOperations();
+        [PreserveSig]
+        int GetAnyOperationsAborted([MarshalAs(UnmanagedType.Bool)] out bool pfAnyOperationsAborted);
+    }
 }
