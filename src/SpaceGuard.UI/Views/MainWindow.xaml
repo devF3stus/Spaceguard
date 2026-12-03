@@ -59,10 +59,10 @@
                             </Style>
                         </Border.Style>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding IsAdmin, Converter={StaticResource BoolToVis}}" Foreground="#3FB950" FontWeight="SemiBold" FontSize="12">
+                            <TextBlock Visibility="{Binding IsAdmin, Converter={StaticResource BoolToVis}}" Foreground="#3FB950" FontWeight="SemiBold" FontSize="12">
                                 <Run Text="✓ Administrator: Elevated" />
                             </TextBlock>
-                            <TextBlock Text="{Binding IsAdmin, Converter={StaticResource InvertBoolToVis}}" Foreground="#D29922" FontWeight="SemiBold" FontSize="12">
+                            <TextBlock Visibility="{Binding IsAdmin, Converter={StaticResource InvertBoolToVis}}" Foreground="#D29922" FontWeight="SemiBold" FontSize="12">
                                 <Run Text="⚠ Standard User" />
                             </TextBlock>
                         </StackPanel>
@@ -346,7 +346,7 @@
                     <TextBlock Grid.Row="0" Text="{Binding CurrentPhaseDescription}" FontSize="18" FontWeight="Bold" Foreground="#F0F6FC" Margin="0,0,0,6" />
                     <TextBlock Grid.Row="1" Text="{Binding CurrentItemDescription}" FontSize="13" Foreground="#8B949E" Margin="0,0,0,12" TextTrimming="CharacterEllipsis" />
 
-                    <ProgressBar Grid.Row="2" Value="{Binding ProgressPercentage}" Maximum="100" Height="10" Margin="0,0,0,16" Foreground="#2EA043" Background="#21262D" BorderThickness="0" />
+                    <ProgressBar Grid.Row="2" Value="{Binding ProgressPercentage, Mode=OneWay}" Maximum="100" Height="10" Margin="0,0,0,16" Foreground="#2EA043" Background="#21262D" BorderThickness="0" />
 
                     <!-- Live console output -->
                     <Border Grid.Row="3" Background="#090D13" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="10">
@@ -669,7 +669,7 @@
                                                                             <StackPanel Grid.Column="1">
                                                                                 <TextBlock Text="{Binding Path}" Foreground="#E6EDF3" TextWrapping="Wrap" ToolTip="{Binding Path}" />
                                                                                 <TextBlock FontSize="11" Foreground="#8B949E" Margin="0,3,0,0">
-                                                                                    <Run Text="{Binding SizeDisplay}" /><Run Text=" · Modified " /><Run Text="{Binding ModifiedDisplay}" />
+                                                                                    <Run Text="{Binding SizeDisplay, Mode=OneWay}" /><Run Text=" · Modified " /><Run Text="{Binding ModifiedDisplay, Mode=OneWay}" />
                                                                                 </TextBlock>
                                                                             </StackPanel>
                                                                         </Grid>

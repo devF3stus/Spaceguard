@@ -276,7 +276,7 @@
 
                 <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0">
                     <ProgressBar Height="5"
-                                 Value="{Binding ProgressPercent}"
+                                 Value="{Binding ProgressPercent, Mode=OneWay}"
                                  Maximum="100"
                                  IsIndeterminate="{Binding IsIndeterminateProgress}"
                                  Foreground="#58A6FF"

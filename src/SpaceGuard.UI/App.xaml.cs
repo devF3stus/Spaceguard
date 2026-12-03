@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using SpaceGuard.Core.Engine;
 using SpaceGuard.Core.Models;
 using SpaceGuard.Core.Safety;
@@ -18,15 +19,21 @@ public partial class App : Application
     private static extern bool AttachConsole(int dwProcessId);
     private const int ATTACH_PARENT_PROCESS = -1;
 
+    private bool _isConsoleMode;
+
+    public App()
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        bool isConsoleMode = e.Args.Any(a => a.Equals("--scan", StringComparison.OrdinalIgnoreCase) ||
-                                             a.Equals("--dry-run", StringComparison.OrdinalIgnoreCase) ||
-                                             a.Equals("--remove", StringComparison.OrdinalIgnoreCase) ||
-                                             a.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
-                                             a.Equals("-h", StringComparison.OrdinalIgnoreCase));
+        _isConsoleMode = IsConsoleArgumentPresent(e.Args);
+        bool isConsoleMode = _isConsoleMode;
 
         if (isConsoleMode)
         {
@@ -187,6 +194,61 @@ public partial class App : Application
                     return;
                 }
             }
+        }
+    }
+
+    private static bool IsConsoleArgumentPresent(string[] args) =>
+        args.Any(a => a.Equals("--scan", StringComparison.OrdinalIgnoreCase) ||
+                      a.Equals("--dry-run", StringComparison.OrdinalIgnoreCase) ||
+                      a.Equals("--remove", StringComparison.OrdinalIgnoreCase) ||
+                      a.Equals("--help", StringComparison.OrdinalIgnoreCase) ||
+                      a.Equals("-h", StringComparison.OrdinalIgnoreCase));
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        string? logPath = TryLogUnhandledException("Unhandled UI exception", e.Exception);
+
+        if (!_isConsoleMode && !IsConsoleArgumentPresent(Environment.GetCommandLineArgs()))
+        {
+            string logHint = string.IsNullOrWhiteSpace(logPath)
+                ? string.Empty
+                : $"\n\nDetails were written to:\n{logPath}";
+
+            MessageBox.Show(
+                $"SpaceGuard encountered an unexpected error:\n\n{e.Exception.Message}{logHint}",
+                "SpaceGuard Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+
+        e.Handled = true;
+
+        if (MainWindow is not { IsLoaded: true })
+            Shutdown(1);
+    }
+
+    private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        TryLogUnhandledException("Unhandled AppDomain exception", e.ExceptionObject as Exception);
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        TryLogUnhandledException("Unobserved task exception", e.Exception);
+        e.SetObserved();
+    }
+
+    private static string? TryLogUnhandledException(string context, Exception? ex)
+    {
+        try
+        {
+            var logger = new LoggerService();
+            logger.LogError(context, ex);
+            return logger.LogFilePath;
+        }
+        catch
+        {
+            return null;
         }
     }
 
