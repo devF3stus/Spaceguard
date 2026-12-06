@@ -18,6 +18,7 @@ public sealed class SpaceGuardSettings
     public List<string> UserExclusions { get; set; } = new();
     public int StaleProjectDays { get; set; } = 90;
     public int OldInstallerDays { get; set; } = 90;
+    public int DashboardCacheTtlMinutes { get; set; } = 30;
     public bool DefaultDryRun { get; set; }
     public ConfirmationStrictness ConfirmationStrictness { get; set; } = ConfirmationStrictness.Standard;
 }
@@ -123,6 +124,7 @@ public sealed class SettingsService
             UserExclusions = cleanExclusions,
             StaleProjectDays = Math.Clamp(input.StaleProjectDays <= 0 ? 90 : input.StaleProjectDays, 1, 3650),
             OldInstallerDays = Math.Clamp(input.OldInstallerDays <= 0 ? 90 : input.OldInstallerDays, 1, 3650),
+            DashboardCacheTtlMinutes = Math.Clamp(input.DashboardCacheTtlMinutes < 0 ? 30 : input.DashboardCacheTtlMinutes, 0, 1440),
             DefaultDryRun = input.DefaultDryRun,
             ConfirmationStrictness = Enum.IsDefined(input.ConfirmationStrictness)
                 ? input.ConfirmationStrictness

@@ -237,45 +237,51 @@ public static class Scenarios
                 IncludeDefaultGlobalCaches = false,
                 CacheFilePath = Path.Combine(cacheDir, "dev-cache.json")
             });
+            var coordinator = new DashboardRefreshCoordinator(idleDelay: TimeSpan.Zero);
 
             double devElapsedMs = 0;
             int devProjects = 0;
             long devBytes = 0;
+            bool bgCompletedNormally = false;
 
             ScenarioMetrics m = ProcessMeasurement.Measure("competing-scans", () =>
             {
-                using var cts = new CancellationTokenSource();
-                Task<DriveBreakdownSnapshot> driveTask = breakdownSvc.ScanDriveAsync(sysDrive, null, cts.Token);
+                Task<bool> bgTask = coordinator.RunBackgroundRefreshAsync(
+                    isManual: false,
+                    cachedSnapshot: null,
+                    cacheTtl: TimeSpan.FromMinutes(30),
+                    scanAction: async ct =>
+                    {
+                        await breakdownSvc.ScanDriveAsync(sysDrive, null, ct).ConfigureAwait(false);
+                    });
+
+                // Allow the background C:\ drive scan to spin up briefly before the user launches Developer scan.
+                Thread.Sleep(50);
 
                 var devSw = Stopwatch.StartNew();
-                RunAsync(async () =>
+                using (coordinator.BeginExplicitScanScope())
                 {
-                    await foreach (CleanupItem item in devScanner.ScanAsync(
-                                       new ScanRequest { TargetRoots = new[] { fixture.DevProjectsRoot }, IncludeProtectedItems = false, ForceRefresh = true },
-                                       null,
-                                       cts.Token))
+                    RunAsync(async () =>
                     {
-                        devProjects++;
-                        devBytes += item.SizeBytes;
-                    }
-                });
+                        await foreach (CleanupItem item in devScanner.ScanAsync(
+                                           new ScanRequest { TargetRoots = new[] { fixture.DevProjectsRoot }, IncludeProtectedItems = false, ForceRefresh = true },
+                                           null,
+                                           CancellationToken.None))
+                        {
+                            devProjects++;
+                            devBytes += item.SizeBytes;
+                        }
+                    });
+                }
                 devSw.Stop();
                 devElapsedMs = devSw.Elapsed.TotalMilliseconds;
 
-                // Wait a moment or cancel background drive scan if still running so process exits cleanly,
-                // OR measure developer latency while drive breakdown was actively contending.
-                bool driveFinished = driveTask.Wait(100);
-                if (!driveFinished)
-                {
-                    cts.Cancel();
-                    try { driveTask.Wait(5000); } catch { }
-                }
+                bgTask.Wait(TimeSpan.FromSeconds(5));
+                bgCompletedNormally = bgTask.IsCompletedSuccessfully && bgTask.Result;
 
-                return (devProjects, devBytes, $"DevLatencyUnderDriveContention={devElapsedMs:F1}ms, DriveCompletedDuringDev={driveFinished}");
+                return (devProjects, devBytes, $"DevLatencyAfterCancelingDriveBg={devElapsedMs:F1}ms, DriveBgYielded={!bgCompletedNormally}");
             });
 
-            // Report the developer latency under competition as primary ElapsedMs if needed? Keep wall time of ProcessMeasurement, but let's actually wait OR report DevLatency cleanly.
-            // Wait: because devScanner finished inside Measure and we cancelled driveTask right after, ElapsedMs == DevLatency + teardown!
             return m with { ElapsedMs = Math.Round(devElapsedMs, 2) };
         }
         finally

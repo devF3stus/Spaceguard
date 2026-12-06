@@ -21,6 +21,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private string _newExclusionPath = string.Empty;
     private string _staleProjectDaysText = "90";
     private string _oldInstallerDaysText = "90";
+    private string _dashboardCacheTtlMinutesText = "30";
     private bool _defaultDryRun;
     private StrictnessOptionItem _selectedStrictness;
     private string _statusMessage = string.Empty;
@@ -78,6 +79,12 @@ public sealed class SettingsViewModel : ViewModelBase
         set => SetProperty(ref _oldInstallerDaysText, value);
     }
 
+    public string DashboardCacheTtlMinutesText
+    {
+        get => _dashboardCacheTtlMinutesText;
+        set => SetProperty(ref _dashboardCacheTtlMinutesText, value);
+    }
+
     public bool DefaultDryRun
     {
         get => _defaultDryRun;
@@ -113,6 +120,7 @@ public sealed class SettingsViewModel : ViewModelBase
 
         StaleProjectDaysText = settings.StaleProjectDays.ToString();
         OldInstallerDaysText = settings.OldInstallerDays.ToString();
+        DashboardCacheTtlMinutesText = settings.DashboardCacheTtlMinutes.ToString();
         DefaultDryRun = settings.DefaultDryRun;
         SelectedStrictness = StrictnessOptions.FirstOrDefault(o => o.Mode == settings.ConfirmationStrictness)
             ?? StrictnessOptions[0];
@@ -167,11 +175,15 @@ public sealed class SettingsViewModel : ViewModelBase
         if (!int.TryParse(OldInstallerDaysText, out int installerDays) || installerDays < 1)
             installerDays = 90;
 
+        if (!int.TryParse(DashboardCacheTtlMinutesText, out int cacheTtlMinutes) || cacheTtlMinutes < 0)
+            cacheTtlMinutes = 30;
+
         var settings = new SpaceGuardSettings
         {
             UserExclusions = _pathGuard.GetUserExclusions().ToList(),
             StaleProjectDays = Math.Clamp(staleDays, 1, 3650),
             OldInstallerDays = Math.Clamp(installerDays, 1, 3650),
+            DashboardCacheTtlMinutes = Math.Clamp(cacheTtlMinutes, 0, 1440),
             DefaultDryRun = DefaultDryRun,
             ConfirmationStrictness = SelectedStrictness.Mode
         };
@@ -179,6 +191,7 @@ public sealed class SettingsViewModel : ViewModelBase
         _settingsService.Save(settings);
         StaleProjectDaysText = settings.StaleProjectDays.ToString();
         OldInstallerDaysText = settings.OldInstallerDays.ToString();
+        DashboardCacheTtlMinutesText = settings.DashboardCacheTtlMinutes.ToString();
         StatusMessage = "Settings saved.";
         _onSettingsUpdated(settings);
     }
