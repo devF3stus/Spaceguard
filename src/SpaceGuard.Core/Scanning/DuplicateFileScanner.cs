@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -69,81 +70,85 @@ public sealed class DuplicateFileScanner : IScanner
 
         var candidatesBySize = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
         {
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var bySize = new Dictionary<long, List<FileCandidate>>();
             var enumOptions = new EnumerationOptions
             {
                 AttributesToSkip = FileAttributes.ReparsePoint,
                 IgnoreInaccessible = true,
-                RecurseSubdirectories = false,
+                RecurseSubdirectories = true,
                 ReturnSpecialDirectories = false
             };
 
+            // NormalizeNonOverlappingRoots guarantees disjoint roots and ShouldRecursePredicate skips reparse points,
+            // so each file is visited once without an unbounded full-path seen HashSet.
             foreach (string root in roots)
             {
-                var stack = new Stack<string>();
-                stack.Push(root);
-
-                while (stack.Count > 0)
+                cancellationToken.ThrowIfCancellationRequested();
+                try
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string current = stack.Pop();
-                    int fc = Interlocked.Increment(ref foldersChecked);
-
-                    IEnumerable<FileSystemInfo> entries;
-                    try
-                    {
-                        entries = new DirectoryInfo(current).EnumerateFileSystemInfos("*", enumOptions);
-                    }
-                    catch
-                    {
+                    if (SafeFileEnumerator.IsReparseOrPlaceholder(File.GetAttributes(root)))
                         continue;
-                    }
+                }
+                catch
+                {
+                    continue;
+                }
 
-                    foreach (FileSystemInfo entry in entries)
+                Interlocked.Increment(ref foldersChecked);
+
+                var enumerable = new FileSystemEnumerable<FileCandidate>(
+                    root,
+                    (ref FileSystemEntry entry) =>
+                        new FileCandidate(entry.ToFullPath(), entry.Length, entry.LastWriteTimeUtc.UtcDateTime),
+                    enumOptions)
+                {
+                    ShouldIncludePredicate = (ref FileSystemEntry entry) =>
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        try
-                        {
-                            if (SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes))
-                                continue;
-
-                            if (entry is DirectoryInfo dir)
-                            {
-                                stack.Push(dir.FullName);
-                                continue;
-                            }
-
-                            if (entry is FileInfo file)
-                            {
-                                long len = file.Length;
-                                if (len <= 0)
-                                    continue;
-
-                                string full = Path.GetFullPath(file.FullName);
-                                if (!seen.Add(full))
-                                    continue;
-
-                                filesEnumerated++;
-                                if (!bySize.TryGetValue(len, out var bucket))
-                                {
-                                    bucket = new List<FileCandidate>();
-                                    bySize[len] = bucket;
-                                }
-                                bucket.Add(new FileCandidate(full, len, file.LastWriteTimeUtc));
-                            }
-                        }
-                        catch { }
-                    }
-
-                    if (fc % 200 == 0)
+                        return !entry.IsDirectory &&
+                               !SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes) &&
+                               entry.Length > 0;
+                    },
+                    ShouldRecursePredicate = (ref FileSystemEntry entry) =>
                     {
-                        progress?.Report(new ScanProgress
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes))
+                            return false;
+
+                        int fc = Interlocked.Increment(ref foldersChecked);
+                        if (fc % 200 == 0)
                         {
-                            StatusText = $"Stage 1/3: Indexed {filesEnumerated:N0} files…",
-                            FoldersChecked = fc
-                        });
+                            progress?.Report(new ScanProgress
+                            {
+                                StatusText = $"Stage 1/3: Indexed {filesEnumerated:N0} files…",
+                                FoldersChecked = fc
+                            });
+                        }
+                        return true;
                     }
+                };
+
+                try
+                {
+                    foreach (FileCandidate candidate in enumerable)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        filesEnumerated++;
+                        if (!bySize.TryGetValue(candidate.SizeBytes, out var bucket))
+                        {
+                            bucket = new List<FileCandidate>();
+                            bySize[candidate.SizeBytes] = bucket;
+                        }
+                        bucket.Add(candidate);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch
+                {
+                    // Skip unreadable root cleanly.
                 }
             }
 

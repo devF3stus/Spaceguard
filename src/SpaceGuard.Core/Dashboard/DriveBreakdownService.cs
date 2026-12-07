@@ -22,18 +22,83 @@ public sealed class DriveBreakdownService
     private const int RecallOnOpenAttribute = 0x00040000;
     private const int TopPathsPerCategory = 25;
 
+    private sealed class TopFoldersTracker
+    {
+        private static readonly IComparer<(long Bytes, string Path)> MinHeapComparer =
+            Comparer<(long Bytes, string Path)>.Create((a, b) =>
+            {
+                int cmp = a.Bytes.CompareTo(b.Bytes);
+                return cmp != 0 ? cmp : string.Compare(b.Path, a.Path, StringComparison.OrdinalIgnoreCase);
+            });
+
+        private readonly int _capacity;
+        private readonly PriorityQueue<(string Path, long Bytes), (long Bytes, string Path)> _heap;
+
+        public TopFoldersTracker(int capacity)
+        {
+            _capacity = capacity;
+            _heap = new PriorityQueue<(string Path, long Bytes), (long Bytes, string Path)>(capacity + 1, MinHeapComparer);
+        }
+
+        public void Add(string path, long bytes)
+        {
+            if (bytes <= 0 || _capacity <= 0)
+                return;
+
+            if (_heap.Count < _capacity)
+            {
+                _heap.Enqueue((path, bytes), (bytes, path));
+                return;
+            }
+
+            if (_heap.TryPeek(out _, out (long Bytes, string Path) worst) &&
+                (bytes > worst.Bytes || (bytes == worst.Bytes && string.Compare(path, worst.Path, StringComparison.OrdinalIgnoreCase) < 0)))
+            {
+                _heap.Dequeue();
+                _heap.Enqueue((path, bytes), (bytes, path));
+            }
+        }
+
+        public IEnumerable<(string Path, long Bytes)> Drain()
+        {
+            while (_heap.TryDequeue(out (string Path, long Bytes) item, out _))
+                yield return item;
+        }
+    }
+
     private sealed class CategoryAccumulator
     {
         public long Bytes;
         public long Files;
-        public readonly Dictionary<string, long> FolderBytes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly TopFoldersTracker TopFolders = new(TopPathsPerCategory);
     }
 
     private sealed class ThreadLocalAccumulator
     {
-        public readonly Dictionary<string, CategoryAccumulator> Categories = new(StringComparer.OrdinalIgnoreCase);
+        public readonly CategoryAccumulator[] Categories;
         public long SafeReclaimableBytes;
+
+        public ThreadLocalAccumulator()
+        {
+            Categories = new CategoryAccumulator[DashboardCategories.Ordered.Count];
+            for (int i = 0; i < Categories.Length; i++)
+                Categories[i] = new CategoryAccumulator();
+        }
     }
+
+    private static int GetCategoryIndex(string category) => category switch
+    {
+        DashboardCategories.WindowsAndSystem => 0,
+        DashboardCategories.AppsAndPrograms => 1,
+        DashboardCategories.DeveloperFiles => 2,
+        DashboardCategories.Photos => 3,
+        DashboardCategories.Videos => 4,
+        DashboardCategories.Audio => 5,
+        DashboardCategories.Documents => 6,
+        DashboardCategories.DownloadsAndInstallers => 7,
+        DashboardCategories.TempAndCaches => 8,
+        _ => 9
+    };
 
     private readonly DashboardCategoryClassifier _classifier;
     private readonly DashboardCacheStore _cacheStore;
@@ -202,7 +267,7 @@ public sealed class DriveBreakdownService
         sw.Stop();
 
         ThreadLocalAccumulator[] collected = accumulators.ToArray();
-        long observedBytes = collected.Sum(a => a.Categories.Values.Sum(c => c.Bytes));
+        long observedBytes = collected.Sum(a => a.Categories.Sum(c => c.Bytes));
         long total = Math.Max(syntheticTotalBytes, observedBytes);
         long used = observedBytes;
         long free = Math.Max(0, total - used);
@@ -318,48 +383,100 @@ public sealed class DriveBreakdownService
 
         try
         {
-            do
+            DirectoryClassificationContext dirCtx = _classifier.ClassifyDirectory(directoryPath.AsSpan());
+            if (dirCtx.IsUniform)
             {
-                string name = data.cFileName;
-                if (string.IsNullOrEmpty(name) || name == "." || name == "..")
-                    continue;
+                long dirBytes = 0;
+                long dirFiles = 0;
 
-                uint attrs = data.dwFileAttributes;
-                if (IsReparseOrPlaceholder(attrs))
-                    continue;
-
-                bool isDir = (attrs & (uint)FileAttributes.Directory) != 0;
-                if (isDir)
+                do
                 {
-                    subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
-                    continue;
+                    string name = data.cFileName;
+                    if (string.IsNullOrEmpty(name) || name == "." || name == "..")
+                        continue;
+
+                    uint attrs = data.dwFileAttributes;
+                    if (IsReparseOrPlaceholder(attrs))
+                        continue;
+
+                    if ((attrs & (uint)FileAttributes.Directory) != 0)
+                    {
+                        subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
+                        continue;
+                    }
+
+                    long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+                    if (fileSize > 0)
+                        dirBytes = StorageMetrics.AddSaturated(dirBytes, fileSize);
+                    dirFiles++;
                 }
+                while (NativeMethods.FindNextFileW(handle, out data));
 
-                long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
-                if (fileSize < 0) fileSize = 0;
-
-                string fullPath = CombinePreservingRoot(directoryPath, name);
-                DashboardFileClassification classification = _classifier.ClassifyFile(fullPath, name);
-
-                if (!acc.Categories.TryGetValue(classification.Category, out CategoryAccumulator? cat))
+                if (dirFiles > 0)
                 {
-                    cat = new CategoryAccumulator();
-                    acc.Categories[classification.Category] = cat;
-                }
+                    int catIdx = GetCategoryIndex(dirCtx.UniformClassification.Category);
+                    CategoryAccumulator cat = acc.Categories[catIdx];
+                    cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, dirBytes);
+                    cat.Files += dirFiles;
 
-                cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, fileSize);
-                cat.Files++;
+                    if (dirCtx.UniformClassification.IsSafeReclaimable && dirBytes > 0)
+                        acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, dirBytes);
 
-                if (classification.IsSafeReclaimable)
-                    acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, fileSize);
-
-                if (fileSize > 0)
-                {
-                    cat.FolderBytes.TryGetValue(directoryPath, out long existing);
-                    cat.FolderBytes[directoryPath] = StorageMetrics.AddSaturated(existing, fileSize);
+                    if (dirBytes > 0)
+                        cat.TopFolders.Add(directoryPath, dirBytes);
                 }
             }
-            while (NativeMethods.FindNextFileW(handle, out data));
+            else
+            {
+                Span<long> catBytes = stackalloc long[10];
+                Span<long> catFiles = stackalloc long[10];
+                long dirSafeReclaimable = 0;
+
+                do
+                {
+                    string name = data.cFileName;
+                    if (string.IsNullOrEmpty(name) || name == "." || name == "..")
+                        continue;
+
+                    uint attrs = data.dwFileAttributes;
+                    if (IsReparseOrPlaceholder(attrs))
+                        continue;
+
+                    if ((attrs & (uint)FileAttributes.Directory) != 0)
+                    {
+                        subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
+                        continue;
+                    }
+
+                    long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+                    if (fileSize < 0) fileSize = 0;
+
+                    DashboardFileClassification classification = _classifier.ClassifyFileInDirectory(in dirCtx, name.AsSpan());
+                    int catIdx = GetCategoryIndex(classification.Category);
+                    catBytes[catIdx] = StorageMetrics.AddSaturated(catBytes[catIdx], fileSize);
+                    catFiles[catIdx]++;
+
+                    if (classification.IsSafeReclaimable && fileSize > 0)
+                        dirSafeReclaimable = StorageMetrics.AddSaturated(dirSafeReclaimable, fileSize);
+                }
+                while (NativeMethods.FindNextFileW(handle, out data));
+
+                if (dirSafeReclaimable > 0)
+                    acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, dirSafeReclaimable);
+
+                for (int i = 0; i < 10; i++)
+                {
+                    if (catFiles[i] == 0)
+                        continue;
+
+                    CategoryAccumulator cat = acc.Categories[i];
+                    cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, catBytes[i]);
+                    cat.Files += catFiles[i];
+
+                    if (catBytes[i] > 0)
+                        cat.TopFolders.Add(directoryPath, catBytes[i]);
+                }
+            }
         }
         finally
         {
@@ -377,9 +494,12 @@ public sealed class DriveBreakdownService
         long durationMs,
         IList<ThreadLocalAccumulator> threadAccumulators)
     {
-        var merged = new Dictionary<string, CategoryAccumulator>(StringComparer.OrdinalIgnoreCase);
-        foreach (string catName in DashboardCategories.Ordered)
-            merged[catName] = new CategoryAccumulator();
+        int count = DashboardCategories.Ordered.Count;
+        long[] mergedBytes = new long[count];
+        long[] mergedFiles = new long[count];
+        var mergedFolders = new Dictionary<string, long>[count];
+        for (int i = 0; i < count; i++)
+            mergedFolders[i] = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 
         long safeReclaimable = 0;
 
@@ -387,45 +507,45 @@ public sealed class DriveBreakdownService
         {
             safeReclaimable = StorageMetrics.AddSaturated(safeReclaimable, tl.SafeReclaimableBytes);
 
-            foreach (var (catName, acc) in tl.Categories)
+            for (int i = 0; i < count; i++)
             {
-                if (!merged.TryGetValue(catName, out CategoryAccumulator? target))
-                {
-                    target = new CategoryAccumulator();
-                    merged[catName] = target;
-                }
+                CategoryAccumulator acc = tl.Categories[i];
+                mergedBytes[i] = StorageMetrics.AddSaturated(mergedBytes[i], acc.Bytes);
+                mergedFiles[i] += acc.Files;
 
-                target.Bytes = StorageMetrics.AddSaturated(target.Bytes, acc.Bytes);
-                target.Files += acc.Files;
-
-                foreach (var (folder, bytes) in acc.FolderBytes)
+                foreach ((string path, long bytes) in acc.TopFolders.Drain())
                 {
-                    target.FolderBytes.TryGetValue(folder, out long cur);
-                    target.FolderBytes[folder] = StorageMetrics.AddSaturated(cur, bytes);
+                    mergedFolders[i].TryGetValue(path, out long cur);
+                    mergedFolders[i][path] = StorageMetrics.AddSaturated(cur, bytes);
                 }
             }
         }
 
-        long measuredUsedTotal = merged.Values.Sum(c => c.Bytes);
-        long denomUsed = usedBytes > 0 ? usedBytes : Math.Max(1, measuredUsedTotal);
+        long measuredUsedTotal = 0;
+        for (int i = 0; i < count; i++)
+            measuredUsedTotal = StorageMetrics.AddSaturated(measuredUsedTotal, mergedBytes[i]);
 
-        var categoryEntries = merged
-            .Select(kvp =>
-            {
-                var topPaths = kvp.Value.FolderBytes
-                    .OrderByDescending(f => f.Value)
-                    .Take(TopPathsPerCategory)
-                    .Select(f => new DashboardTopPath(f.Key, f.Value, IsDirectory: true))
-                    .ToArray();
+        var categoryEntries = new DashboardCategoryEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            string catName = DashboardCategories.Ordered[i];
+            var topPaths = mergedFolders[i]
+                .OrderByDescending(f => f.Value)
+                .ThenBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
+                .Take(TopPathsPerCategory)
+                .Select(f => new DashboardTopPath(f.Key, f.Value, IsDirectory: true))
+                .ToArray();
 
-                return new DashboardCategoryEntry(
-                    kvp.Key,
-                    kvp.Value.Bytes,
-                    kvp.Value.Files,
-                    StorageMetrics.ComputePercent(kvp.Value.Bytes, Math.Max(1, measuredUsedTotal)),
-                    totalBytes > 0 ? StorageMetrics.ComputePercent(kvp.Value.Bytes, totalBytes) : 0,
-                    topPaths);
-            })
+            categoryEntries[i] = new DashboardCategoryEntry(
+                catName,
+                mergedBytes[i],
+                mergedFiles[i],
+                StorageMetrics.ComputePercent(mergedBytes[i], Math.Max(1, measuredUsedTotal)),
+                totalBytes > 0 ? StorageMetrics.ComputePercent(mergedBytes[i], totalBytes) : 0,
+                topPaths);
+        }
+
+        var sortedEntries = categoryEntries
             .OrderByDescending(c => c.SizeBytes)
             .ThenBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -445,7 +565,7 @@ public sealed class DriveBreakdownService
             DateTime.UtcNow,
             method,
             durationMs,
-            categoryEntries);
+            sortedEntries);
     }
 
     private static bool IsReparseOrPlaceholder(uint attrs) =>
