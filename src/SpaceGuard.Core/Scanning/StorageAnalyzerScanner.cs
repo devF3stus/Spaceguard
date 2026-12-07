@@ -29,11 +29,13 @@ public sealed class StorageAnalyzerScanner : IScanner
 
     private readonly TierClassifier _classifier;
     private readonly ILoggerService _logger;
+    private readonly ScanScheduler _scheduler;
 
-    public StorageAnalyzerScanner(TierClassifier classifier, ILoggerService logger)
+    public StorageAnalyzerScanner(TierClassifier classifier, ILoggerService logger, ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "storage";
@@ -56,9 +58,12 @@ public sealed class StorageAnalyzerScanner : IScanner
         if (roots.Length == 0)
             yield break;
 
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
+        string driveHint = roots[0];
+
         progress?.Report(new ScanProgress { StatusText = "Indexing folders and measuring file sizes…" });
 
-        var (largestFolders, largestFiles, totalFiles, totalBytes, foldersChecked) = await Task.Run(() =>
+        var (largestFolders, largestFiles, totalFiles, totalBytes, foldersChecked) = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
         {
             var folders = new Dictionary<string, FolderAggregate>(StringComparer.OrdinalIgnoreCase);
             var topFiles = new PriorityQueue<FileRecord, long>();

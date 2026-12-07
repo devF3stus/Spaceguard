@@ -249,7 +249,11 @@ public sealed class HomeDashboardViewModel : ViewModelBase
 
                     try
                     {
-                        DriveBreakdownSnapshot snapshot = await _breakdownService.ScanDriveAsync(driveRoot, progress, ct);
+                        DriveBreakdownSnapshot snapshot = await _breakdownService.ScanDriveAsync(
+                            driveRoot,
+                            progress,
+                            ct,
+                            priority: isManual ? ScanPriority.User : ScanPriority.Background);
                         if (!ct.IsCancellationRequested &&
                             SelectedDrive != null &&
                             string.Equals(SelectedDrive.RootPath, driveRoot, StringComparison.OrdinalIgnoreCase))

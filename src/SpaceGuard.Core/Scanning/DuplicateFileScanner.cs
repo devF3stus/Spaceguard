@@ -30,11 +30,13 @@ public sealed class DuplicateFileScanner : IScanner
 
     private readonly TierClassifier _classifier;
     private readonly ILoggerService _logger;
+    private readonly ScanScheduler _scheduler;
 
-    public DuplicateFileScanner(TierClassifier classifier, ILoggerService logger)
+    public DuplicateFileScanner(TierClassifier classifier, ILoggerService logger, ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "duplicates";
@@ -57,12 +59,15 @@ public sealed class DuplicateFileScanner : IScanner
         if (roots.Length == 0)
             yield break;
 
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
+        string driveHint = roots[0];
+
         int foldersChecked = 0;
         int filesEnumerated = 0;
 
         progress?.Report(new ScanProgress { StatusText = "Stage 1/3: Indexing file sizes…" });
 
-        var candidatesBySize = await Task.Run(() =>
+        var candidatesBySize = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var bySize = new Dictionary<long, List<FileCandidate>>();
@@ -152,41 +157,45 @@ public sealed class DuplicateFileScanner : IScanner
         foreach (List<FileCandidate> sizeGroup in candidatesBySize)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var byPartial = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
-
-            foreach (FileCandidate file in sizeGroup)
+            var matchedBuckets = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                stage2Done++;
-                if (stage2Done % 25 == 0 || stage2Done == stage2Total)
-                {
-                    progress?.Report(new ScanProgress
-                    {
-                        StatusText = $"Stage 2/3: Partial hash ({stage2Done:N0} / {stage2Total:N0})…",
-                        FoldersChecked = foldersChecked,
-                        PercentComplete = StorageMetrics.ComputePercent(stage2Done, Math.Max(1, stage2Total)) * 0.5
-                    });
-                }
+                var byPartial = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
 
-                try
+                foreach (FileCandidate file in sizeGroup)
                 {
-                    string partialHash = await ComputePartialSha256Async(file.Path, file.SizeBytes, cancellationToken).ConfigureAwait(false);
-                    if (!byPartial.TryGetValue(partialHash, out var list))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    stage2Done++;
+                    if (stage2Done % 25 == 0 || stage2Done == stage2Total)
                     {
-                        list = new List<FileCandidate>();
-                        byPartial[partialHash] = list;
+                        progress?.Report(new ScanProgress
+                        {
+                            StatusText = $"Stage 2/3: Partial hash ({stage2Done:N0} / {stage2Total:N0})…",
+                            FoldersChecked = foldersChecked,
+                            PercentComplete = StorageMetrics.ComputePercent(stage2Done, Math.Max(1, stage2Total)) * 0.5
+                        });
                     }
-                    list.Add(file);
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
-                }
-            }
 
-            foreach (var bucket in byPartial.Values.Where(b => b.Count > 1))
-                partialBuckets.Add(bucket);
+                    try
+                    {
+                        string partialHash = ComputePartialSha256(file.Path, file.SizeBytes, cancellationToken);
+                        if (!byPartial.TryGetValue(partialHash, out var list))
+                        {
+                            list = new List<FileCandidate>();
+                            byPartial[partialHash] = list;
+                        }
+                        list.Add(file);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
+                    }
+                }
+
+                return byPartial.Values.Where(b => b.Count > 1).ToList();
+            }, cancellationToken).ConfigureAwait(false);
+
+            partialBuckets.AddRange(matchedBuckets);
         }
 
         int stage3Total = partialBuckets.Sum(b => b.Count);
@@ -197,41 +206,50 @@ public sealed class DuplicateFileScanner : IScanner
         foreach (List<FileCandidate> bucket in partialBuckets.OrderByDescending(b => b[0].SizeBytes))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var byFullHash = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
-
-            foreach (FileCandidate file in bucket)
+            List<CleanupItem> bucketGroups = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                stage3Done++;
-                progress?.Report(new ScanProgress
-                {
-                    StatusText = $"Stage 3/3: Full SHA-256 ({stage3Done:N0} / {stage3Total:N0}): {Path.GetFileName(file.Path)}",
-                    FoldersChecked = foldersChecked,
-                    ItemsFound = groupsFound,
-                    BytesFound = totalWasteBytes,
-                    PercentComplete = 50.0 + StorageMetrics.ComputePercent(stage3Done, Math.Max(1, stage3Total)) * 0.5
-                });
+                var byFullHash = new Dictionary<string, List<FileCandidate>>(StringComparer.Ordinal);
 
-                try
+                foreach (FileCandidate file in bucket)
                 {
-                    string fullHash = await ComputeFullSha256Async(file.Path, cancellationToken).ConfigureAwait(false);
-                    if (!byFullHash.TryGetValue(fullHash, out var matches))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    stage3Done++;
+                    progress?.Report(new ScanProgress
                     {
-                        matches = new List<FileCandidate>();
-                        byFullHash[fullHash] = matches;
-                    }
-                    matches.Add(file);
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
-                }
-            }
+                        StatusText = $"Stage 3/3: Full SHA-256 ({stage3Done:N0} / {stage3Total:N0}): {Path.GetFileName(file.Path)}",
+                        FoldersChecked = foldersChecked,
+                        ItemsFound = groupsFound,
+                        BytesFound = totalWasteBytes,
+                        PercentComplete = 50.0 + StorageMetrics.ComputePercent(stage3Done, Math.Max(1, stage3Total)) * 0.5
+                    });
 
-            foreach (var (fullHash, matches) in byFullHash.Where(kvp => kvp.Value.Count > 1))
+                    try
+                    {
+                        string fullHash = ComputeFullSha256(file.Path, cancellationToken);
+                        if (!byFullHash.TryGetValue(fullHash, out var matches))
+                        {
+                            matches = new List<FileCandidate>();
+                            byFullHash[fullHash] = matches;
+                        }
+                        matches.Add(file);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning($"Skipped unreadable duplicate candidate '{file.Path}': {ex.Message}");
+                    }
+                }
+
+                var items = new List<CleanupItem>();
+                foreach (var (fullHash, matches) in byFullHash.Where(kvp => kvp.Value.Count > 1))
+                {
+                    items.Add(BuildDuplicateGroupItem(fullHash, matches));
+                }
+                return items;
+            }, cancellationToken).ConfigureAwait(false);
+
+            foreach (CleanupItem groupItem in bucketGroups)
             {
-                CleanupItem groupItem = BuildDuplicateGroupItem(fullHash, matches);
                 groupsFound++;
                 totalWasteBytes = StorageMetrics.AddSaturated(totalWasteBytes, groupItem.SizeBytes);
                 yield return groupItem;
@@ -321,49 +339,52 @@ public sealed class DuplicateFileScanner : IScanner
         };
     }
 
-    private static async Task<string> ComputePartialSha256Async(string path, long sizeBytes, CancellationToken cancellationToken)
+    private static string ComputePartialSha256(string path, long sizeBytes, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (sizeBytes <= PartialChunkBytes * 2L)
-            return await ComputeFullSha256Async(path, cancellationToken).ConfigureAwait(false);
+            return ComputeFullSha256(path, cancellationToken);
 
-        await using var stream = new FileStream(
+        using var stream = new FileStream(
             path,
             FileMode.Open,
             FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete,
             PartialChunkBytes,
-            FileOptions.Asynchronous);
+            FileOptions.None);
 
         byte[] buffer = new byte[PartialChunkBytes * 2 + 8];
-        int headRead = await ReadExactOrEofAsync(stream, buffer.AsMemory(0, PartialChunkBytes), cancellationToken).ConfigureAwait(false);
+        int headRead = ReadExactOrEof(stream, buffer.AsSpan(0, PartialChunkBytes), cancellationToken);
         stream.Seek(-PartialChunkBytes, SeekOrigin.End);
-        int tailRead = await ReadExactOrEofAsync(stream, buffer.AsMemory(PartialChunkBytes, PartialChunkBytes), cancellationToken).ConfigureAwait(false);
+        int tailRead = ReadExactOrEof(stream, buffer.AsSpan(PartialChunkBytes, PartialChunkBytes), cancellationToken);
         BitConverter.TryWriteBytes(buffer.AsSpan(PartialChunkBytes * 2, 8), sizeBytes);
 
         byte[] hash = SHA256.HashData(buffer.AsSpan(0, PartialChunkBytes * 2 + 8));
         return $"{headRead}:{tailRead}:{Convert.ToHexString(hash)}";
     }
 
-    private static async Task<string> ComputeFullSha256Async(string path, CancellationToken cancellationToken)
+    private static string ComputeFullSha256(string path, CancellationToken cancellationToken)
     {
-        await using var stream = new FileStream(
+        cancellationToken.ThrowIfCancellationRequested();
+        using var stream = new FileStream(
             path,
             FileMode.Open,
             FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete,
             65_536,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
+            FileOptions.SequentialScan);
 
-        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        byte[] hash = SHA256.HashData(stream);
         return Convert.ToHexString(hash);
     }
 
-    private static async Task<int> ReadExactOrEofAsync(Stream stream, Memory<byte> dest, CancellationToken cancellationToken)
+    private static int ReadExactOrEof(Stream stream, Span<byte> dest, CancellationToken cancellationToken)
     {
         int total = 0;
         while (total < dest.Length)
         {
-            int read = await stream.ReadAsync(dest[total..], cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            int read = stream.Read(dest[total..]);
             if (read == 0) break;
             total += read;
         }

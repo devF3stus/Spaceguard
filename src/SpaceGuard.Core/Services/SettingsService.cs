@@ -13,6 +13,13 @@ public enum ConfirmationStrictness
     Strict
 }
 
+public enum ScanResourceMode
+{
+    Fast,
+    Balanced,
+    Background
+}
+
 public sealed class SpaceGuardSettings
 {
     public List<string> UserExclusions { get; set; } = new();
@@ -21,6 +28,7 @@ public sealed class SpaceGuardSettings
     public int DashboardCacheTtlMinutes { get; set; } = 30;
     public bool DefaultDryRun { get; set; }
     public ConfirmationStrictness ConfirmationStrictness { get; set; } = ConfirmationStrictness.Standard;
+    public ScanResourceMode ScanResourceMode { get; set; } = ScanResourceMode.Balanced;
 }
 
 /// <summary>Persists SpaceGuard settings and user exclusions under %AppData%\SpaceGuard\settings.json.</summary>
@@ -128,7 +136,10 @@ public sealed class SettingsService
             DefaultDryRun = input.DefaultDryRun,
             ConfirmationStrictness = Enum.IsDefined(input.ConfirmationStrictness)
                 ? input.ConfirmationStrictness
-                : ConfirmationStrictness.Standard
+                : ConfirmationStrictness.Standard,
+            ScanResourceMode = Enum.IsDefined(input.ScanResourceMode)
+                ? input.ScanResourceMode
+                : ScanResourceMode.Balanced
         };
     }
 }

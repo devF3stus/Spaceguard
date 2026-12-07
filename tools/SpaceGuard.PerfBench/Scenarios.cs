@@ -230,13 +230,14 @@ public static class Scenarios
 
         try
         {
-            var breakdownSvc = new DriveBreakdownService(new DashboardCategoryClassifier(), new DashboardCacheStore(cacheDir), logger);
+            var sharedScheduler = new ScanScheduler(SpaceGuard.Core.Services.ScanResourceMode.Balanced);
+            var breakdownSvc = new DriveBreakdownService(new DashboardCategoryClassifier(), new DashboardCacheStore(cacheDir), logger, sharedScheduler);
             var devScanner = new DeveloperScanner(classifier, logger, new DeveloperScannerOptions
             {
                 SearchRoots = new[] { fixture.DevProjectsRoot },
                 IncludeDefaultGlobalCaches = false,
                 CacheFilePath = Path.Combine(cacheDir, "dev-cache.json")
-            });
+            }, sharedScheduler);
             var coordinator = new DashboardRefreshCoordinator(idleDelay: TimeSpan.Zero);
 
             double devElapsedMs = 0;
@@ -567,7 +568,61 @@ public static class Scenarios
 
         sb.AppendLine($"5. **Environment:** `{Environment.OSVersion}` · .NET `{Environment.Version}` · `{Environment.ProcessorCount}` logical cores · Admin=`{isAdmin}`.");
 
+        // 6. Drive media detection & ScanScheduler concurrency profile
+        var detector = new WindowsDriveTypeDetector();
+        StorageMediaKind sysMedia = detector.Detect(sysDrive);
+        var fastSched = new ScanScheduler(SpaceGuard.Core.Services.ScanResourceMode.Fast, detector);
+        var balSched = new ScanScheduler(SpaceGuard.Core.Services.ScanResourceMode.Balanced, detector);
+        var bgSched = new ScanScheduler(SpaceGuard.Core.Services.ScanResourceMode.Background, detector);
+        sb.AppendLine($"6. **Drive Media & `ScanScheduler` (`{sysDrive}`):** Detected=`{sysMedia}` · Concurrency limits (User/Bg): " +
+                      $"Fast=`{fastSched.GetConcurrencyLimit(sysDrive, ScanPriority.User)}/{fastSched.GetConcurrencyLimit(sysDrive, ScanPriority.Background)}`, " +
+                      $"Balanced=`{balSched.GetConcurrencyLimit(sysDrive, ScanPriority.User)}/{balSched.GetConcurrencyLimit(sysDrive, ScanPriority.Background)}`, " +
+                      $"Background=`{bgSched.GetConcurrencyLimit(sysDrive, ScanPriority.User)}/{bgSched.GetConcurrencyLimit(sysDrive, ScanPriority.Background)}`.");
+
+        TierClassifier devTierClassifier = CreateFixtureTierClassifier(fixture);
+        var silentLogger = new GoldenSnapshot.SilentLogger();
+        double devBalMs = TimeDeveloperScanWithMode(fixture, devTierClassifier, silentLogger, SpaceGuard.Core.Services.ScanResourceMode.Balanced, detector);
+        double devBgMs = TimeDeveloperScanWithMode(fixture, devTierClassifier, silentLogger, SpaceGuard.Core.Services.ScanResourceMode.Background, detector);
+        sb.AppendLine($"7. **`DeveloperScanner` Mode Comparison (`dev-projects`):** Balanced=`{devBalMs:F1} ms`, Background (BelowNormal CPU + Background I/O)=`{devBgMs:F1} ms`.");
+
         return sb.ToString();
+    }
+
+    private static double TimeDeveloperScanWithMode(
+        FixtureLayout fixture,
+        TierClassifier classifier,
+        SpaceGuard.Core.Abstractions.ILoggerService logger,
+        SpaceGuard.Core.Services.ScanResourceMode mode,
+        IDriveTypeDetector detector)
+    {
+        string tmpCache = Path.Combine(Path.GetTempPath(), $"sg-mode-dev-{Guid.NewGuid():N}.json");
+        try
+        {
+            var sched = new ScanScheduler(mode, detector);
+            var scanner = new DeveloperScanner(classifier, logger, new DeveloperScannerOptions
+            {
+                SearchRoots = new[] { fixture.DevProjectsRoot },
+                IncludeDefaultGlobalCaches = false,
+                CacheFilePath = tmpCache
+            }, sched);
+
+            var sw = Stopwatch.StartNew();
+            RunAsync(async () =>
+            {
+                await foreach (CleanupItem _ in scanner.ScanAsync(new ScanRequest
+                {
+                    TargetRoots = new[] { fixture.DevProjectsRoot },
+                    IncludeProtectedItems = false,
+                    ForceRefresh = true
+                })) { }
+            });
+            sw.Stop();
+            return sw.Elapsed.TotalMilliseconds;
+        }
+        finally
+        {
+            try { if (File.Exists(tmpCache)) File.Delete(tmpCache); } catch { }
+        }
     }
 
     private static (long Bytes, int Files, int Dirs) MeasureWithFileSystemEnumerable(string root)

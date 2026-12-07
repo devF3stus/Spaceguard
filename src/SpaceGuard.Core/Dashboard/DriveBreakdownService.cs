@@ -38,17 +38,18 @@ public sealed class DriveBreakdownService
     private readonly DashboardCategoryClassifier _classifier;
     private readonly DashboardCacheStore _cacheStore;
     private readonly ILoggerService _logger;
-    private readonly int _maxParallelism;
+    private readonly ScanScheduler _scheduler;
 
     public DriveBreakdownService(
         DashboardCategoryClassifier? classifier = null,
         DashboardCacheStore? cacheStore = null,
-        ILoggerService? logger = null)
+        ILoggerService? logger = null,
+        ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? new DashboardCategoryClassifier();
         _cacheStore = cacheStore ?? new DashboardCacheStore();
         _logger = logger ?? new NullLogger();
-        _maxParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6);
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public IReadOnlyList<DriveInfoSummary> GetFixedDrives()
@@ -90,145 +91,212 @@ public sealed class DriveBreakdownService
     public async Task<DriveBreakdownSnapshot> ScanDriveAsync(
         string driveRoot,
         IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ScanPriority priority = ScanPriority.Background)
     {
         string normalizedRoot = Path.GetPathRoot(driveRoot) ?? driveRoot;
         if (!normalizedRoot.EndsWith('\\'))
             normalizedRoot += "\\";
 
-        return await Task.Run(() =>
+        var sw = Stopwatch.StartNew();
+        var driveInfo = new DriveInfo(normalizedRoot);
+        long totalBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.TotalSize) : 0;
+        long freeBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.AvailableFreeSpace) : 0;
+        long usedBytes = Math.Max(0, totalBytes - freeBytes);
+        string label = driveInfo.IsReady ? driveInfo.VolumeLabel : string.Empty;
+
+        progress?.Report($"Reading MFT index for {normalizedRoot}…");
+        IReadOnlyList<string>? mftDirs = await _scheduler.RunWorkItemAsync(
+            normalizedRoot,
+            priority,
+            () => NtfsMftDirectoryIndex.TryEnumerateDirectories(normalizedRoot, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
+        string method;
+        var accumulators = new ConcurrentBag<ThreadLocalAccumulator>();
+        int processedDirs = 0;
+
+        if (mftDirs is { Count: > 0 })
         {
-            var sw = Stopwatch.StartNew();
-            var driveInfo = new DriveInfo(normalizedRoot);
-            long totalBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.TotalSize) : 0;
-            long freeBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.AvailableFreeSpace) : 0;
-            long usedBytes = Math.Max(0, totalBytes - freeBytes);
-            string label = driveInfo.IsReady ? driveInfo.VolumeLabel : string.Empty;
+            method = "NTFS MFT";
+            progress?.Report($"Scanning {mftDirs.Count:N0} NTFS directories on {normalizedRoot}…");
 
-            progress?.Report($"Reading MFT index for {normalizedRoot}…");
-            IReadOnlyList<string>? mftDirs = NtfsMftDirectoryIndex.TryEnumerateDirectories(normalizedRoot, cancellationToken);
-
-            string method;
-            ThreadLocal<ThreadLocalAccumulator> tls = new(() => new ThreadLocalAccumulator(), trackAllValues: true);
-            int processedDirs = 0;
-
-            if (mftDirs is { Count: > 0 })
+            const int mftBatchSize = 256;
+            var batchQueue = new ConcurrentQueue<ArraySegment<string>>();
+            string[] mftArray = mftDirs as string[] ?? mftDirs.ToArray();
+            for (int i = 0; i < mftArray.Length; i += mftBatchSize)
             {
-                method = "NTFS MFT";
-                progress?.Report($"Scanning {mftDirs.Count:N0} NTFS directories on {normalizedRoot}…");
+                int count = Math.Min(mftBatchSize, mftArray.Length - i);
+                batchQueue.Enqueue(new ArraySegment<string>(mftArray, i, count));
+            }
 
-                Parallel.ForEach(
-                    mftDirs,
-                    new ParallelOptions { MaxDegreeOfParallelism = _maxParallelism, CancellationToken = cancellationToken },
-                    dir =>
+            int workerCount = _scheduler.GetConcurrencyLimit(normalizedRoot, priority);
+            var workerTasks = Enumerable.Range(0, workerCount).Select(async _ =>
+            {
+                var acc = new ThreadLocalAccumulator();
+                accumulators.Add(acc);
+
+                while (batchQueue.TryDequeue(out ArraySegment<string> batch))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await _scheduler.RunWorkItemAsync(normalizedRoot, priority, () =>
                     {
-                        ScanImmediateFiles(dir, tls.Value!);
-                        int count = Interlocked.Increment(ref processedDirs);
-                        if (count % 4000 == 0)
-                            progress?.Report($"Analyzing {normalizedRoot} ({count:N0} / {mftDirs.Count:N0} folders)…");
-                    });
-            }
-            else
-            {
-                method = "Parallel Enumeration";
-                progress?.Report($"Enumerating {normalizedRoot} (fallback mode)…");
-                EnumerateParallelFallback(normalizedRoot, tls, ref processedDirs, progress, cancellationToken);
-            }
+                        for (int idx = 0; idx < batch.Count; idx++)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            ScanImmediateFiles(batch[idx], acc);
+                            int count = Interlocked.Increment(ref processedDirs);
+                            if (count % 4000 == 0)
+                                progress?.Report($"Analyzing {normalizedRoot} ({count:N0} / {mftArray.Length:N0} folders)…");
+                        }
+                    }, cancellationToken).ConfigureAwait(false);
+                }
+            }).ToArray();
 
-            sw.Stop();
-            DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            await Task.WhenAll(workerTasks).ConfigureAwait(false);
+        }
+        else
+        {
+            method = "Parallel Enumeration";
+            progress?.Report($"Enumerating {normalizedRoot} (fallback mode)…");
+            await EnumerateParallelFallbackAsync(
                 normalizedRoot,
-                label,
-                totalBytes,
-                usedBytes,
-                freeBytes,
-                method,
-                sw.ElapsedMilliseconds,
-                tls.Values);
+                priority,
+                accumulators,
+                reportProgress: count => progress?.Report($"Scanning {normalizedRoot} ({count:N0} folders checked)…"),
+                cancellationToken).ConfigureAwait(false);
+        }
 
-            tls.Dispose();
-            _cacheStore.Save(snapshot);
-            _logger.LogInfo($"Dashboard breakdown for {normalizedRoot} finished via {method} in {sw.ElapsedMilliseconds} ms.");
-            return snapshot;
-        }, cancellationToken).ConfigureAwait(false);
+        sw.Stop();
+        DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            normalizedRoot,
+            label,
+            totalBytes,
+            usedBytes,
+            freeBytes,
+            method,
+            sw.ElapsedMilliseconds,
+            accumulators.ToArray());
+
+        _cacheStore.Save(snapshot);
+        _logger.LogInfo($"Dashboard breakdown for {normalizedRoot} finished via {method} in {sw.ElapsedMilliseconds} ms.");
+        return snapshot;
     }
 
     public async Task<DriveBreakdownSnapshot> ScanDirectoryAsSyntheticDriveAsync(
         string rootPath,
         long syntheticTotalBytes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ScanPriority priority = ScanPriority.User)
     {
-        return await Task.Run(() =>
-        {
-            var sw = Stopwatch.StartNew();
-            using var tls = new ThreadLocal<ThreadLocalAccumulator>(() => new ThreadLocalAccumulator(), trackAllValues: true);
-            int processedDirs = 0;
+        var sw = Stopwatch.StartNew();
+        var accumulators = new ConcurrentBag<ThreadLocalAccumulator>();
 
-            EnumerateParallelFallback(rootPath, tls, ref processedDirs, progress: null, cancellationToken);
-            sw.Stop();
+        await EnumerateParallelFallbackAsync(
+            rootPath,
+            priority,
+            accumulators,
+            reportProgress: null,
+            cancellationToken).ConfigureAwait(false);
 
-            long observedBytes = tls.Values.Sum(a => a.Categories.Values.Sum(c => c.Bytes));
-            long total = Math.Max(syntheticTotalBytes, observedBytes);
-            long used = observedBytes;
-            long free = Math.Max(0, total - used);
+        sw.Stop();
 
-            DriveBreakdownSnapshot snapshot = BuildSnapshot(
-                rootPath,
-                "Synthetic",
-                total,
-                used,
-                free,
-                "Parallel Enumeration",
-                sw.ElapsedMilliseconds,
-                tls.Values);
+        ThreadLocalAccumulator[] collected = accumulators.ToArray();
+        long observedBytes = collected.Sum(a => a.Categories.Values.Sum(c => c.Bytes));
+        long total = Math.Max(syntheticTotalBytes, observedBytes);
+        long used = observedBytes;
+        long free = Math.Max(0, total - used);
 
-            _cacheStore.Save(snapshot);
-            return snapshot;
-        }, cancellationToken).ConfigureAwait(false);
+        DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            rootPath,
+            "Synthetic",
+            total,
+            used,
+            free,
+            "Parallel Enumeration",
+            sw.ElapsedMilliseconds,
+            collected);
+
+        _cacheStore.Save(snapshot);
+        return snapshot;
     }
 
-    private void EnumerateParallelFallback(
+    private async Task EnumerateParallelFallbackAsync(
         string rootPath,
-        ThreadLocal<ThreadLocalAccumulator> tls,
-        ref int processedDirs,
-        IProgress<string>? progress,
+        ScanPriority priority,
+        ConcurrentBag<ThreadLocalAccumulator> accumulators,
+        Action<int>? reportProgress,
         CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootPath))
             return;
 
-        // Seed level-1 directories for bounded-parallel workers.
-        var rootSubdirs = new List<string>();
-        ScanDirectoryEntries(rootPath, tls.Value!, subdirsOut: rootSubdirs);
-        Interlocked.Increment(ref processedDirs);
+        var rootSubdirs = await _scheduler.RunWorkItemAsync(rootPath, priority, () =>
+        {
+            var acc = new ThreadLocalAccumulator();
+            accumulators.Add(acc);
+            var subdirs = new List<string>();
+            ScanDirectoryEntries(rootPath, acc, subdirs);
+            return subdirs;
+        }, cancellationToken).ConfigureAwait(false);
 
-        int count = 0;
-        Parallel.ForEach(
-            rootSubdirs,
-            new ParallelOptions { MaxDegreeOfParallelism = _maxParallelism, CancellationToken = cancellationToken },
-            topDir =>
+        if (rootSubdirs.Count == 0)
+            return;
+
+        var workQueue = new ConcurrentQueue<string>(rootSubdirs);
+        int processedCount = 1;
+        int workerCount = _scheduler.GetConcurrencyLimit(rootPath, priority);
+        const int maxDirsPerSlice = 128;
+
+        var workerTasks = Enumerable.Range(0, workerCount).Select(async _ =>
+        {
+            var acc = new ThreadLocalAccumulator();
+            accumulators.Add(acc);
+            var localStack = new Stack<string>();
+            var children = new List<string>(32);
+
+            while (true)
             {
-                var stack = new Stack<string>();
-                stack.Push(topDir);
-                ThreadLocalAccumulator acc = tls.Value!;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                while (stack.Count > 0)
+                if (localStack.Count == 0)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string current = stack.Pop();
-                    var children = new List<string>();
-                    ScanDirectoryEntries(current, acc, children);
-
-                    foreach (string child in children)
-                        stack.Push(child);
-
-                    int localCount = Interlocked.Increment(ref count);
-                    if (localCount % 2000 == 0)
-                        progress?.Report($"Scanning {rootPath} ({localCount:N0} folders checked)…");
+                    if (!workQueue.TryDequeue(out string? nextDir))
+                        break;
+                    localStack.Push(nextDir);
                 }
-            });
 
-        Interlocked.Add(ref processedDirs, count);
+                await _scheduler.RunWorkItemAsync(rootPath, priority, () =>
+                {
+                    int sliceCount = 0;
+                    while (localStack.Count > 0 && sliceCount < maxDirsPerSlice)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string current = localStack.Pop();
+                        children.Clear();
+                        ScanDirectoryEntries(current, acc, children);
+                        sliceCount++;
+
+                        foreach (string child in children)
+                            localStack.Push(child);
+
+                        int totalDone = Interlocked.Increment(ref processedCount);
+                        if (reportProgress != null && totalDone % 2000 == 0)
+                            reportProgress(totalDone);
+                    }
+
+                    // Spill half of overflow to shared queue if other workers may be idle.
+                    if (localStack.Count > 16 && workQueue.IsEmpty)
+                    {
+                        int spill = localStack.Count / 2;
+                        for (int s = 0; s < spill; s++)
+                            workQueue.Enqueue(localStack.Pop());
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+            }
+        }).ToArray();
+
+        await Task.WhenAll(workerTasks).ConfigureAwait(false);
     }
 
     private void ScanImmediateFiles(string directoryPath, ThreadLocalAccumulator acc) =>

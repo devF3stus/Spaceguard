@@ -21,12 +21,14 @@ public partial class MainWindow : Window
 
         var logger = new LoggerService();
         var settingsService = new SettingsService();
+        SpaceGuardSettings initialSettings = settingsService.Load();
+        var scanScheduler = new ScanScheduler(initialSettings.ScanResourceMode);
         var pathSystem = new WindowsPathSystem();
         var pathGuard = new PathGuard(pathSystem);
         var recycleBin = new WindowsRecycleBinBackend();
         var safeDeleter = new SafeDeleter(pathGuard, pathSystem, recycleBin, logger);
         var tierClassifier = new TierClassifier(pathGuard);
-        var driveBreakdownService = new DriveBreakdownService(logger: logger);
+        var driveBreakdownService = new DriveBreakdownService(logger: logger, scheduler: scanScheduler);
 
         _updateService = new UpdateService(logger, safeDeleter: safeDeleter);
         var sysOps = new SystemOperations(logger, safeDeleter);
@@ -44,11 +46,11 @@ public partial class MainWindow : Window
 
         var scannerRegistry = new ScannerRegistry(new IScanner[]
         {
-            new TempFilesScanner(tierClassifier, logger),
-            new DeveloperScanner(tierClassifier, logger),
-            new InstallerScanner(tierClassifier, logger),
-            new DuplicateFileScanner(tierClassifier, logger),
-            new StorageAnalyzerScanner(tierClassifier, logger),
+            new TempFilesScanner(tierClassifier, logger, scheduler: scanScheduler),
+            new DeveloperScanner(tierClassifier, logger, scheduler: scanScheduler),
+            new InstallerScanner(tierClassifier, logger, scheduler: scanScheduler),
+            new DuplicateFileScanner(tierClassifier, logger, scheduler: scanScheduler),
+            new StorageAnalyzerScanner(tierClassifier, logger, scheduler: scanScheduler),
             new ColdTurkeyScanner(detection, removal, verification, logger)
         });
 
@@ -64,7 +66,8 @@ public partial class MainWindow : Window
             scannerRegistry,
             driveBreakdownService,
             tierClassifier,
-            settingsService);
+            settingsService,
+            scanScheduler);
 
         viewModel.ConfirmPreDeleteRequested = (plan, isDryRun) =>
         {

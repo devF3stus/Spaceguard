@@ -56,6 +56,7 @@ public class MainViewModel : ViewModelBase
     private readonly SafeDeleter _safeDeleter;
     private readonly ScannerRegistry _scannerRegistry;
     private readonly SettingsService _settingsService;
+    private readonly ScanScheduler _scanScheduler;
     private readonly DashboardRefreshCoordinator _dashboardRefreshCoordinator;
     private SpaceGuardSettings _currentSettings;
     private CleanupCompletionViewModel? _cleanupCompletion;
@@ -250,7 +251,8 @@ public class MainViewModel : ViewModelBase
         ScannerRegistry? scannerRegistry = null,
         DriveBreakdownService? driveBreakdownService = null,
         TierClassifier? tierClassifier = null,
-        SettingsService? settingsService = null)
+        SettingsService? settingsService = null,
+        ScanScheduler? scanScheduler = null)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
@@ -264,11 +266,13 @@ public class MainViewModel : ViewModelBase
         _scannerRegistry = scannerRegistry ?? new ScannerRegistry(Array.Empty<IScanner>());
         _settingsService = settingsService ?? new SettingsService();
         _currentSettings = _settingsService.Load();
+        _scanScheduler = scanScheduler ?? new ScanScheduler(_currentSettings.ScanResourceMode);
+        _scanScheduler.Mode = _currentSettings.ScanResourceMode;
         _settingsService.SyncExclusionsToGuard(_currentSettings, _safeDeleter.Guard);
         _isDryRun = _currentSettings.DefaultDryRun;
 
         var classifier = tierClassifier ?? new TierClassifier(_safeDeleter.Guard);
-        var breakdown = driveBreakdownService ?? new DriveBreakdownService(logger: logger);
+        var breakdown = driveBreakdownService ?? new DriveBreakdownService(logger: logger, scheduler: _scanScheduler);
 
         ScanResults = new ScanResultsViewModel(
             _safeDeleter,
@@ -306,6 +310,7 @@ public class MainViewModel : ViewModelBase
             updated =>
             {
                 _currentSettings = updated;
+                _scanScheduler.Mode = updated.ScanResourceMode;
                 OnPropertyChanged(nameof(IsStrictConfirmation));
             },
             returnHome: () => CurrentView = AppViewState.Welcome);
