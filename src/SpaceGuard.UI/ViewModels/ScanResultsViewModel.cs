@@ -980,20 +980,21 @@ public sealed class ScanResultsViewModel : ViewModelBase
             .Select(i => new SafeDeleteRequest(i.Path, i.Category, i.Tier, StorageMetrics.SumEffectiveSize(i)))
             .ToArray();
 
-        var progress = new Progress<SafeDeleteProgress>(p =>
+        var rawProgress = new Progress<SafeDeleteProgress>(p =>
         {
             ProgressPercent = StorageMetrics.ComputePercent(p.Completed, Math.Max(1, p.Total));
             ProgressText = isDryRun
                 ? $"[Dry run] {p.Completed:N0} / {p.Total:N0}: {p.CurrentPath}"
                 : $"Moving to Recycle Bin ({p.Completed:N0} / {p.Total:N0}): {p.CurrentPath}";
         });
+        var throttledProgress = new ThrottledProgress<SafeDeleteProgress>(rawProgress, TimeSpan.FromMilliseconds(100));
 
         try
         {
             SafeDeleteBatchResult? customResult = null;
             if (_activeScanner != null && CustomExecutionHandler != null)
             {
-                Task<SafeDeleteBatchResult>? customTask = CustomExecutionHandler(_activeScanner.Id, plan, isDryRun, progress, _deleteCts.Token);
+                Task<SafeDeleteBatchResult>? customTask = CustomExecutionHandler(_activeScanner.Id, plan, isDryRun, throttledProgress, _deleteCts.Token);
                 if (customTask != null)
                     customResult = await customTask;
             }
@@ -1001,8 +1002,10 @@ public sealed class ScanResultsViewModel : ViewModelBase
             SafeDeleteBatchResult result = customResult ?? await _safeDeleter.DeleteBatchAsync(
                 requests,
                 new SafeDeleteOptions(DryRun: isDryRun),
-                progress,
+                throttledProgress,
                 _deleteCts.Token);
+
+            throttledProgress.Flush();
 
             if (!isDryRun)
             {
