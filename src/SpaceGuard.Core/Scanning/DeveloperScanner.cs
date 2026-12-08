@@ -51,13 +51,19 @@ public sealed class DeveloperScanner : IScanner
     private readonly ILoggerService _logger;
     private readonly DeveloperScannerOptions _options;
     private readonly DeveloperScanCache _cache;
+    private readonly ScanScheduler _scheduler;
 
-    public DeveloperScanner(TierClassifier classifier, ILoggerService logger, DeveloperScannerOptions? options = null)
+    public DeveloperScanner(
+        TierClassifier classifier,
+        ILoggerService logger,
+        DeveloperScannerOptions? options = null,
+        ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _options = options ?? new DeveloperScannerOptions();
         _cache = new DeveloperScanCache(_options.CacheFilePath);
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "developer";
@@ -102,6 +108,8 @@ public sealed class DeveloperScanner : IScanner
             });
         }
 
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
+
         Task producerTask = Task.Run(async () =>
         {
             try
@@ -114,9 +122,10 @@ public sealed class DeveloperScanner : IScanner
 
                 string[] searchRoots = ResolveSearchRoots(request);
                 string[] prunedRoots = BuildPrunedRoots();
-                int workers = Math.Max(1, _options.MaxParallelism);
+                string? driveHint = searchRoots.FirstOrDefault() ?? _options.UserProfileDirectory;
+                int workers = Math.Max(1, _scheduler.GetConcurrencyLimit(driveHint, ScanPriority.User));
 
-                // Stage A: Bounded-parallel project discovery across roots.
+                // Stage A: Scheduler-governed project discovery across roots.
                 Task discoveryTask = Task.Run(async () =>
                 {
                     try
@@ -129,8 +138,11 @@ public sealed class DeveloperScanner : IScanner
 
                         await Parallel.ForEachAsync(searchRoots, parallelOptions, async (root, ct) =>
                         {
-                            await Task.Yield();
-                            DiscoverProjectsUnderRoot(root, prunedRoots, projectChannel.Writer, ref foldersChecked, ReportProgress, ct);
+                            await _scheduler.RunWorkItemAsync(
+                                root,
+                                ScanPriority.User,
+                                () => DiscoverProjectsUnderRoot(root, prunedRoots, projectChannel.Writer, ref foldersChecked, ReportProgress, ct),
+                                ct).ConfigureAwait(false);
                         }).ConfigureAwait(false);
                     }
                     finally
@@ -139,12 +151,17 @@ public sealed class DeveloperScanner : IScanner
                     }
                 }, cancellationToken);
 
-                // Stage B: Bounded-parallel lazy sizing & live streaming of project cards.
+                // Stage B: Scheduler-governed lazy sizing & live streaming of project cards (shares same budget).
                 var sizingTasks = Enumerable.Range(0, workers).Select(_ => Task.Run(async () =>
                 {
                     await foreach (DiscoveredProject project in projectChannel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
                     {
-                        CleanupItem? projectItem = BuildProjectCleanupItem(project, request.ForceRefresh, ref foldersChecked, cancellationToken);
+                        CleanupItem? projectItem = await _scheduler.RunWorkItemAsync(
+                            project.Path,
+                            ScanPriority.User,
+                            () => BuildProjectCleanupItem(project, request.ForceRefresh, ref foldersChecked, cancellationToken),
+                            cancellationToken).ConfigureAwait(false);
+
                         if (projectItem == null)
                             continue;
 
@@ -157,7 +174,7 @@ public sealed class DeveloperScanner : IScanner
                     }
                 }, cancellationToken)).ToArray();
 
-                // Global developer caches & Windows.old in parallel with project discovery.
+                // Global developer caches & Windows.old sharing the exact same scheduler budget.
                 Task extrasTask = Task.Run(async () =>
                 {
                     if (_options.IncludeDefaultGlobalCaches)
@@ -168,7 +185,12 @@ public sealed class DeveloperScanner : IScanner
                             new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellationToken },
                             async (spec, ct) =>
                             {
-                                CleanupItem? cacheItem = BuildGlobalCacheItem(spec, request.ForceRefresh, ref foldersChecked, ct);
+                                CleanupItem? cacheItem = await _scheduler.RunWorkItemAsync(
+                                    spec.Path,
+                                    ScanPriority.User,
+                                    () => BuildGlobalCacheItem(spec, request.ForceRefresh, ref foldersChecked, ct),
+                                    ct).ConfigureAwait(false);
+
                                 if (cacheItem == null)
                                     return;
 
@@ -179,7 +201,11 @@ public sealed class DeveloperScanner : IScanner
                             }).ConfigureAwait(false);
                     }
 
-                    CleanupItem? windowsOld = BuildWindowsOldItem(request.ForceRefresh, ref foldersChecked, cancellationToken);
+                    CleanupItem? windowsOld = await _scheduler.RunWorkItemAsync(
+                        _options.WindowsDirectory,
+                        ScanPriority.User,
+                        () => BuildWindowsOldItem(request.ForceRefresh, ref foldersChecked, cancellationToken),
+                        cancellationToken).ConfigureAwait(false);
                     if (windowsOld != null)
                     {
                         Interlocked.Increment(ref itemsFound);

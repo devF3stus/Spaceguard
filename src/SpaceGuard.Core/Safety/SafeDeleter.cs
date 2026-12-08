@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using SpaceGuard.Core.Abstractions;
+using SpaceGuard.Core.Scanning;
 
 namespace SpaceGuard.Core.Safety;
 
@@ -74,6 +75,10 @@ public sealed record SafeDeleteProgress(
 /// </summary>
 public sealed class SafeDeleter
 {
+    internal const int DefaultBatchChunkSize = WindowsRecycleBinBackend.DefaultBatchChunkSize;
+
+    private readonly record struct ValidatedDeleteTarget(string TargetPath, bool IsDirectory, long SizeBytes);
+
     private readonly PathGuard _pathGuard;
     private readonly IPathSystem _pathSystem;
     private readonly IRecycleBinBackend _recycleBin;
@@ -136,19 +141,38 @@ public sealed class SafeDeleter
 
         return Task.Run(() =>
         {
-            var results = new List<SafeDeleteItemResult>(requests.Count);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (requests.Count == 0)
+            {
+                return new SafeDeleteBatchResult(
+                    Array.Empty<SafeDeleteItemResult>(),
+                    MovedToRecycleBinBytes: 0,
+                    SpaceActuallyFreedBytes: 0,
+                    RecycledCount: 0,
+                    FailedCount: 0,
+                    RefusedCount: 0,
+                    SkippedCount: 0);
+            }
+
+            var throttledProgress = new ThrottledProgress<SafeDeleteProgress>(progress, TimeSpan.FromMilliseconds(100));
+            var results = new SafeDeleteItemResult?[requests.Count];
+            var binLimitCache = new Dictionary<string, long?>(StringComparer.OrdinalIgnoreCase);
+
             long movedTotal = 0;
             int recycledCount = 0;
             int failedCount = 0;
             int refusedCount = 0;
             int skippedCount = 0;
+            int completedCount = 0;
+            string lastProgressPath = requests[0].Path;
 
-            for (int i = 0; i < requests.Count; i++)
+            void RecordOutcome(int index, SafeDeleteItemResult itemResult)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                SafeDeleteRequest req = requests[i];
-                SafeDeleteItemResult itemResult = DeleteCore(req, opts, cancellationToken);
-                results.Add(itemResult);
+                if (results[index] != null)
+                    return;
+
+                results[index] = itemResult;
 
                 if (itemResult.Outcome is SafeDeleteOutcome.Recycled or SafeDeleteOutcome.DryRunSimulated)
                 {
@@ -174,11 +198,74 @@ public sealed class SafeDeleter
                     failedCount++;
                 }
 
-                progress?.Report(new SafeDeleteProgress(i + 1, requests.Count, req.Path, movedTotal));
+                completedCount++;
+                lastProgressPath = itemResult.Path;
+                throttledProgress.Report(new SafeDeleteProgress(completedCount, requests.Count, itemResult.Path, movedTotal));
+            }
+
+            for (int chunkStart = 0; chunkStart < requests.Count; chunkStart += DefaultBatchChunkSize)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int chunkEnd = Math.Min(chunkStart + DefaultBatchChunkSize, requests.Count);
+                var pendingBatch = new List<(int RequestIndex, SafeDeleteRequest Request, ValidatedDeleteTarget Target)>(chunkEnd - chunkStart);
+
+                for (int i = chunkStart; i < chunkEnd; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    SafeDeleteRequest req = requests[i];
+
+                    if (TryValidateForDelete(req, opts, binLimitCache, cancellationToken, out ValidatedDeleteTarget target, out SafeDeleteItemResult? immediateResult))
+                    {
+                        pendingBatch.Add((i, req, target));
+                    }
+                    else
+                    {
+                        RecordOutcome(i, immediateResult!);
+                    }
+                }
+
+                if (pendingBatch.Count == 0)
+                    continue;
+
+                var backendInputs = new (string Path, bool IsDirectory)[pendingBatch.Count];
+                for (int k = 0; k < pendingBatch.Count; k++)
+                {
+                    backendInputs[k] = (pendingBatch[k].Target.TargetPath, pendingBatch[k].Target.IsDirectory);
+                }
+
+                IReadOnlyList<RecycleBinOperationResult> batchOutcomes = _recycleBin.SendBatchToRecycleBin(
+                    backendInputs,
+                    (localIdx, recycleRes) =>
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var entry = pendingBatch[localIdx];
+                        SafeDeleteItemResult itemResult = BuildRecycleItemResult(entry.Request, entry.Target, recycleRes);
+                        RecordOutcome(entry.RequestIndex, itemResult);
+                    },
+                    cancellationToken);
+
+                // Ensure results are populated even if a backend returned outcomes without firing callbacks.
+                for (int k = 0; k < pendingBatch.Count; k++)
+                {
+                    var entry = pendingBatch[k];
+                    if (results[entry.RequestIndex] == null)
+                    {
+                        SafeDeleteItemResult fallback = BuildRecycleItemResult(entry.Request, entry.Target, batchOutcomes[k]);
+                        RecordOutcome(entry.RequestIndex, fallback);
+                    }
+                }
+            }
+
+            throttledProgress.ReportFinal(new SafeDeleteProgress(completedCount, requests.Count, lastProgressPath, movedTotal));
+
+            var finalItems = new SafeDeleteItemResult[requests.Count];
+            for (int i = 0; i < requests.Count; i++)
+            {
+                finalItems[i] = results[i]!;
             }
 
             return new SafeDeleteBatchResult(
-                results,
+                finalItems,
                 MovedToRecycleBinBytes: movedTotal,
                 SpaceActuallyFreedBytes: 0, // Recycling never permanently frees space until the bin is emptied.
                 RecycledCount: recycledCount,
@@ -207,7 +294,24 @@ public sealed class SafeDeleter
         SafeDeleteOptions options,
         CancellationToken cancellationToken)
     {
+        if (!TryValidateForDelete(request, options, binLimitCache: null, cancellationToken, out ValidatedDeleteTarget target, out SafeDeleteItemResult? immediateResult))
+            return immediateResult!;
+
+        // 8. Move to Recycle Bin (single operation for files or whole folders like node_modules).
+        RecycleBinOperationResult recycleResult = _recycleBin.SendToRecycleBin(target.TargetPath, target.IsDirectory);
+        return BuildRecycleItemResult(request, target, recycleResult);
+    }
+
+    private bool TryValidateForDelete(
+        SafeDeleteRequest request,
+        SafeDeleteOptions options,
+        Dictionary<string, long?>? binLimitCache,
+        CancellationToken cancellationToken,
+        out ValidatedDeleteTarget target,
+        out SafeDeleteItemResult? immediateResult)
+    {
         cancellationToken.ThrowIfCancellationRequested();
+        target = default;
 
         // 1. Structural protection check lives inside SafeDeleter.
         PathGuardResult guard = _pathGuard.Check(request.Path);
@@ -222,7 +326,8 @@ public sealed class SafeDeleter
             };
 
             LogAudit(request.Path, 0, request.Category, request.Tier, refusedOutcome, guard.Reason);
-            return new SafeDeleteItemResult(request.Path, request.Category, request.Tier, refusedOutcome, 0, 0, guard.Reason);
+            immediateResult = new SafeDeleteItemResult(request.Path, request.Category, request.Tier, refusedOutcome, 0, 0, guard.Reason);
+            return false;
         }
 
         string targetPath = guard.NormalizedPath;
@@ -234,7 +339,8 @@ public sealed class SafeDeleter
         {
             const string missingMsg = "Item does not exist.";
             LogAudit(targetPath, 0, request.Category, request.Tier, SafeDeleteOutcome.AlreadyMissing, missingMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.AlreadyMissing, 0, 0, missingMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.AlreadyMissing, 0, 0, missingMsg);
+            return false;
         }
 
         // 3. Never delete or traverse reparse points.
@@ -242,7 +348,8 @@ public sealed class SafeDeleter
         {
             const string reparseMsg = "Refused: item is a symlink or junction reparse point.";
             LogAudit(targetPath, 0, request.Category, request.Tier, SafeDeleteOutcome.RefusedReparsePoint, reparseMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedReparsePoint, 0, 0, reparseMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedReparsePoint, 0, 0, reparseMsg);
+            return false;
         }
 
         // 4. Skip files currently in use.
@@ -251,7 +358,8 @@ public sealed class SafeDeleter
             long inUseSize = request.KnownSizeBytes ?? _pathSystem.GetFileSize(targetPath);
             const string inUseMsg = "Skipped: file is currently open or locked by another process.";
             LogAudit(targetPath, inUseSize, request.Category, request.Tier, SafeDeleteOutcome.SkippedInUse, inUseMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.SkippedInUse, 0, 0, inUseMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.SkippedInUse, 0, 0, inUseMsg);
+            return false;
         }
 
         // 5. Measure size safely (without hydrating OneDrive placeholders or following junctions).
@@ -261,19 +369,34 @@ public sealed class SafeDeleter
 
         // 6. Enforce per-drive Recycle Bin capacity limit; never fall back to permanent deletion.
         string driveRoot = Path.GetPathRoot(targetPath) ?? targetPath;
-        long? binLimit = _recycleBin.ReadRecycleBinLimitBytes(driveRoot);
+        long? binLimit;
+        if (binLimitCache != null)
+        {
+            if (!binLimitCache.TryGetValue(driveRoot, out binLimit))
+            {
+                binLimit = _recycleBin.ReadRecycleBinLimitBytes(driveRoot);
+                binLimitCache[driveRoot] = binLimit;
+            }
+        }
+        else
+        {
+            binLimit = _recycleBin.ReadRecycleBinLimitBytes(driveRoot);
+        }
+
         if (binLimit == 0)
         {
             string disabledMsg = $"Refused: Recycle Bin is disabled for drive '{driveRoot}', and permanent deletion is never used.";
             LogAudit(targetPath, sizeBytes, request.Category, request.Tier, SafeDeleteOutcome.RefusedRecycleBinDisabled, disabledMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedRecycleBinDisabled, 0, 0, disabledMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedRecycleBinDisabled, 0, 0, disabledMsg);
+            return false;
         }
 
         if (binLimit is > 0 && sizeBytes > binLimit.Value)
         {
             string tooLargeMsg = $"Refused: item ({FormatBytes(sizeBytes)}) exceeds Recycle Bin limit ({FormatBytes(binLimit.Value)}) on '{driveRoot}'.";
             LogAudit(targetPath, sizeBytes, request.Category, request.Tier, SafeDeleteOutcome.RefusedExceedsRecycleBinLimit, tooLargeMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedExceedsRecycleBinLimit, 0, 0, tooLargeMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.RefusedExceedsRecycleBinLimit, 0, 0, tooLargeMsg);
+            return false;
         }
 
         // 7. Dry run simulation.
@@ -281,15 +404,24 @@ public sealed class SafeDeleter
         {
             string dryMsg = $"Dry run: would move {FormatBytes(sizeBytes)} to Recycle Bin.";
             LogAudit(targetPath, sizeBytes, request.Category, request.Tier, SafeDeleteOutcome.DryRunSimulated, dryMsg);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.DryRunSimulated, sizeBytes, 0, dryMsg);
+            immediateResult = new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.DryRunSimulated, sizeBytes, 0, dryMsg);
+            return false;
         }
 
-        // 8. Move to Recycle Bin (single operation for files or whole folders like node_modules).
-        RecycleBinOperationResult recycleResult = _recycleBin.SendToRecycleBin(targetPath, isDir);
+        target = new ValidatedDeleteTarget(targetPath, isDir, sizeBytes);
+        immediateResult = null;
+        return true;
+    }
+
+    private SafeDeleteItemResult BuildRecycleItemResult(
+        SafeDeleteRequest request,
+        ValidatedDeleteTarget target,
+        RecycleBinOperationResult recycleResult)
+    {
         if (recycleResult.Succeeded)
         {
-            LogAudit(targetPath, sizeBytes, request.Category, request.Tier, SafeDeleteOutcome.Recycled, recycleResult.Message);
-            return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, SafeDeleteOutcome.Recycled, sizeBytes, 0, recycleResult.Message);
+            LogAudit(target.TargetPath, target.SizeBytes, request.Category, request.Tier, SafeDeleteOutcome.Recycled, recycleResult.Message);
+            return new SafeDeleteItemResult(target.TargetPath, request.Category, request.Tier, SafeDeleteOutcome.Recycled, target.SizeBytes, 0, recycleResult.Message);
         }
 
         SafeDeleteOutcome failureOutcome = recycleResult.FailureKind switch
@@ -301,8 +433,8 @@ public sealed class SafeDeleter
             _ => SafeDeleteOutcome.Failed
         };
 
-        LogAudit(targetPath, sizeBytes, request.Category, request.Tier, failureOutcome, recycleResult.Message);
-        return new SafeDeleteItemResult(targetPath, request.Category, request.Tier, failureOutcome, 0, 0, recycleResult.Message);
+        LogAudit(target.TargetPath, target.SizeBytes, request.Category, request.Tier, failureOutcome, recycleResult.Message);
+        return new SafeDeleteItemResult(target.TargetPath, request.Category, request.Tier, failureOutcome, 0, 0, recycleResult.Message);
     }
 
     private EmptyRecycleBinResult EmptyRecycleBinCore(bool userConfirmed, bool dryRun, string? driveRoot)

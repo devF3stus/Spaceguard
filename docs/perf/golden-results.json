@@ -1,0 +1,1997 @@
+{
+  "DriveBreakdownSafeReclaimableBytes": 415030,
+  "DriveBreakdownCategories": [
+    {
+      "Category": "Apps \u0026 Programs",
+      "SizeBytes": 0,
+      "FileCount": 0
+    },
+    {
+      "Category": "Audio",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Developer files",
+      "SizeBytes": 0,
+      "FileCount": 0
+    },
+    {
+      "Category": "Documents",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Downloads \u0026 Installers",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Other",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Photos",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Temp \u0026 Caches",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Videos",
+      "SizeBytes": 415030,
+      "FileCount": 220
+    },
+    {
+      "Category": "Windows \u0026 System",
+      "SizeBytes": 0,
+      "FileCount": 0
+    }
+  ],
+  "DeveloperItems": [
+    {
+      "Name": "project-00 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-00",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-00\\.next",
+        "dev-projects\\project-00\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-01 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-01",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-01\\bin",
+        "dev-projects\\project-01\\obj"
+      ]
+    },
+    {
+      "Name": "project-02 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-02",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-02\\target"
+      ]
+    },
+    {
+      "Name": "project-03 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-03",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-03\\.venv",
+        "dev-projects\\project-03\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-04 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-04",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-04\\.next",
+        "dev-projects\\project-04\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-05 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-05",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-05\\bin",
+        "dev-projects\\project-05\\obj"
+      ]
+    },
+    {
+      "Name": "project-06 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-06",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-06\\target"
+      ]
+    },
+    {
+      "Name": "project-07 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-07",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-07\\.venv",
+        "dev-projects\\project-07\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-08 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-08",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-08\\.next",
+        "dev-projects\\project-08\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-09 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-09",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-09\\bin",
+        "dev-projects\\project-09\\obj"
+      ]
+    },
+    {
+      "Name": "project-10 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-10",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-10\\target"
+      ]
+    },
+    {
+      "Name": "project-11 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-11",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-11\\.venv",
+        "dev-projects\\project-11\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-12 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-12",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-12\\.next",
+        "dev-projects\\project-12\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-13 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-13",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-13\\bin",
+        "dev-projects\\project-13\\obj"
+      ]
+    },
+    {
+      "Name": "project-14 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-14",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-14\\target"
+      ]
+    },
+    {
+      "Name": "project-15 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-15",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-15\\.venv",
+        "dev-projects\\project-15\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-16 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-16",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-16\\.next",
+        "dev-projects\\project-16\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-17 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-17",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-17\\bin",
+        "dev-projects\\project-17\\obj"
+      ]
+    },
+    {
+      "Name": "project-18 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-18",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-18\\target"
+      ]
+    },
+    {
+      "Name": "project-19 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-19",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-19\\.venv",
+        "dev-projects\\project-19\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-20 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-20",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-20\\.next",
+        "dev-projects\\project-20\\node_modules"
+      ]
+    },
+    {
+      "Name": "project-21 \u2014 298.63 KB reclaimable",
+      "RelativePath": "dev-projects\\project-21",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 305800,
+      "FileCount": 80,
+      "ChildRelativePaths": [
+        "dev-projects\\project-21\\bin",
+        "dev-projects\\project-21\\obj"
+      ]
+    },
+    {
+      "Name": "project-22 \u2014 171.24 KB reclaimable",
+      "RelativePath": "dev-projects\\project-22",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 175350,
+      "FileCount": 60,
+      "ChildRelativePaths": [
+        "dev-projects\\project-22\\target"
+      ]
+    },
+    {
+      "Name": "project-23 \u2014 180.53 KB reclaimable",
+      "RelativePath": "dev-projects\\project-23",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 184860,
+      "FileCount": 90,
+      "ChildRelativePaths": [
+        "dev-projects\\project-23\\.venv",
+        "dev-projects\\project-23\\__pycache__"
+      ]
+    },
+    {
+      "Name": "project-24 \u2014 220.08 KB reclaimable",
+      "RelativePath": "dev-projects\\project-24",
+      "Category": "Developer projects",
+      "Tier": 2,
+      "SizeBytes": 225360,
+      "FileCount": 185,
+      "ChildRelativePaths": [
+        "dev-projects\\project-24\\.next",
+        "dev-projects\\project-24\\node_modules"
+      ]
+    }
+  ],
+  "DuplicateGroups": [
+    {
+      "Sha256": "0246F54C7527D444F40DB5265EB516DB6A63D6B96CF03C56FCD909FA99FA267A",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-39.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-39.jpg",
+        "duplicates\\copies-1\\dup-39.jpg"
+      ]
+    },
+    {
+      "Sha256": "063590732EC2D7FA6F31482B6CBB3B36EC11F2FD5584576C6F8D56EB6CB65267",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-38.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-38.bin",
+        "duplicates\\copies-1\\dup-38.bin",
+        "duplicates\\copies-2\\dup-38.bin",
+        "duplicates\\copies-3\\dup-38.bin"
+      ]
+    },
+    {
+      "Sha256": "0C6B1EC72B17E82EA41D2B59195D1C9B02FAD8E53D13FFDD56C29F14A1FFD181",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-21.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-21.jpg",
+        "duplicates\\copies-1\\dup-21.jpg"
+      ]
+    },
+    {
+      "Sha256": "0E1D8BED02D4077A6B376FC982445EF6FE55642DE6E0D25F1A50EB99878FB238",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-17.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-17.bin",
+        "duplicates\\copies-1\\dup-17.bin",
+        "duplicates\\copies-2\\dup-17.bin",
+        "duplicates\\copies-3\\dup-17.bin"
+      ]
+    },
+    {
+      "Sha256": "17387EBC976F965AA1634BC0CA948F1B5C7BD7EF2E4F66D8ED838697A1B2580E",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-23.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-23.bin",
+        "duplicates\\copies-1\\dup-23.bin",
+        "duplicates\\copies-2\\dup-23.bin",
+        "duplicates\\copies-3\\dup-23.bin"
+      ]
+    },
+    {
+      "Sha256": "1B2379804D31F60B44F0566702EA1B05DFF1CAD7712C10BC7A2951ED05CBBCC8",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-00.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-00.jpg",
+        "duplicates\\copies-1\\dup-00.jpg"
+      ]
+    },
+    {
+      "Sha256": "2398F4883172FE292417B75FE7415F94D5D50D6C2A0084C2152A786B7DB6D420",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-30.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-30.jpg",
+        "duplicates\\copies-1\\dup-30.jpg"
+      ]
+    },
+    {
+      "Sha256": "262F50B7616D6DE0C6D8D280BB6075547CB486FD076781EAA25266E6315265AC",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-29.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-29.bin",
+        "duplicates\\copies-1\\dup-29.bin",
+        "duplicates\\copies-2\\dup-29.bin",
+        "duplicates\\copies-3\\dup-29.bin"
+      ]
+    },
+    {
+      "Sha256": "2F9D94A1A39A9F362836627C66597C17109F9D315F246CA5304948FE06A4977A",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-12.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-12.jpg",
+        "duplicates\\copies-1\\dup-12.jpg"
+      ]
+    },
+    {
+      "Sha256": "2FC19EC75DB1186399FFD07D26B9C29782C8AE8C8D8B9B17CD34963760901165",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-27.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-27.jpg",
+        "duplicates\\copies-1\\dup-27.jpg"
+      ]
+    },
+    {
+      "Sha256": "33501D556A4B924ED2C309EC3E4E1B212B43546984E001624C2F538FB3ACAF7E",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-37.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-37.bin",
+        "duplicates\\copies-1\\dup-37.bin",
+        "duplicates\\copies-2\\dup-37.bin"
+      ]
+    },
+    {
+      "Sha256": "343254CDAFD2EA46352F6DE74780F8E456CF661D18B5C34CF80502B6A4F24347",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-16.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-16.bin",
+        "duplicates\\copies-1\\dup-16.bin",
+        "duplicates\\copies-2\\dup-16.bin"
+      ]
+    },
+    {
+      "Sha256": "34CBFBB35576A72D4E3DFC3AEF1F73936D574ACBF0A97A9384BA5740A8BAA6F0",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-07.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-07.bin",
+        "duplicates\\copies-1\\dup-07.bin",
+        "duplicates\\copies-2\\dup-07.bin"
+      ]
+    },
+    {
+      "Sha256": "393209A8D8A21A4E6D8A327320C3C736EA37CAD7C3ECFCBA2D9007C88A3624CE",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-32.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-32.bin",
+        "duplicates\\copies-1\\dup-32.bin",
+        "duplicates\\copies-2\\dup-32.bin",
+        "duplicates\\copies-3\\dup-32.bin"
+      ]
+    },
+    {
+      "Sha256": "3A4832374AC89F2162E97AC4807546BBE93095F0979E551FB6E6761F7F84684F",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-20.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-20.bin",
+        "duplicates\\copies-1\\dup-20.bin",
+        "duplicates\\copies-2\\dup-20.bin",
+        "duplicates\\copies-3\\dup-20.bin"
+      ]
+    },
+    {
+      "Sha256": "441B5726869952D362261DC05BAA17F3781FC948B8D0405207FB57819EFF0427",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-18.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-18.jpg",
+        "duplicates\\copies-1\\dup-18.jpg"
+      ]
+    },
+    {
+      "Sha256": "451895FB910FE9C2784563ED3828E02C2BF3CB97FFF27810A5EA51864D1C7706",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-14.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-14.bin",
+        "duplicates\\copies-1\\dup-14.bin",
+        "duplicates\\copies-2\\dup-14.bin",
+        "duplicates\\copies-3\\dup-14.bin"
+      ]
+    },
+    {
+      "Sha256": "46F82721BDA2771E0B06ABC0DA0F996CCB0911920EE22830B65E89A586D5EDDD",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-35.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-35.bin",
+        "duplicates\\copies-1\\dup-35.bin",
+        "duplicates\\copies-2\\dup-35.bin",
+        "duplicates\\copies-3\\dup-35.bin"
+      ]
+    },
+    {
+      "Sha256": "5808B7831647D5842C1CBC8EEBD8157D8074987C1422A9E3E5F21C975C6085CC",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-28.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-28.bin",
+        "duplicates\\copies-1\\dup-28.bin",
+        "duplicates\\copies-2\\dup-28.bin"
+      ]
+    },
+    {
+      "Sha256": "5990CFEE615B41CEA699D091942491D23571D9E065CA01106B69543DCFE6EABA",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-10.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-10.bin",
+        "duplicates\\copies-1\\dup-10.bin",
+        "duplicates\\copies-2\\dup-10.bin"
+      ]
+    },
+    {
+      "Sha256": "5C0794D2B2F56E96897664769BECFD0D005ADB61413582E20F7447226DB46891",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-06.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-06.jpg",
+        "duplicates\\copies-1\\dup-06.jpg"
+      ]
+    },
+    {
+      "Sha256": "66214D9FF9BEDAC0354D9493479556FCBE4D4F859A2BF5DB91C5F362AE4DD7CC",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-08.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-08.bin",
+        "duplicates\\copies-1\\dup-08.bin",
+        "duplicates\\copies-2\\dup-08.bin",
+        "duplicates\\copies-3\\dup-08.bin"
+      ]
+    },
+    {
+      "Sha256": "72C4F7053958B861FDA4C041530133C059973B9B985ED095CCD7954D9BEFDA7E",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-25.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-25.bin",
+        "duplicates\\copies-1\\dup-25.bin",
+        "duplicates\\copies-2\\dup-25.bin"
+      ]
+    },
+    {
+      "Sha256": "7E8E9F73C2FF8A19070E96E129D0A74D0789EB228FA6CBCBDAF12238696773AA",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-19.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-19.bin",
+        "duplicates\\copies-1\\dup-19.bin",
+        "duplicates\\copies-2\\dup-19.bin"
+      ]
+    },
+    {
+      "Sha256": "84A8C8B405A1E50C974E766CF877CB47A6FCEBD3169FE7ED14BA24CBFA2DA0AA",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-26.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-26.bin",
+        "duplicates\\copies-1\\dup-26.bin",
+        "duplicates\\copies-2\\dup-26.bin",
+        "duplicates\\copies-3\\dup-26.bin"
+      ]
+    },
+    {
+      "Sha256": "8AE01070DDAE1CDC0E8AF4DAA709F66824964CC3379428E30E91726D052D4B93",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-36.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-36.jpg",
+        "duplicates\\copies-1\\dup-36.jpg"
+      ]
+    },
+    {
+      "Sha256": "8D0F8E5AA2502ACD9446FE0DE0B79946337942DE464A0ABF7A374B8E4107026E",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-05.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-05.bin",
+        "duplicates\\copies-1\\dup-05.bin",
+        "duplicates\\copies-2\\dup-05.bin",
+        "duplicates\\copies-3\\dup-05.bin"
+      ]
+    },
+    {
+      "Sha256": "909AEC7A7DF5581E8077184853347057ECC6D6F05896D13E3CA35735C9A215A4",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-09.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-09.jpg",
+        "duplicates\\copies-1\\dup-09.jpg"
+      ]
+    },
+    {
+      "Sha256": "916F45219768A8C1810CB712CCB618DF3A904FE8AB52CC9E21393C72F1959855",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-04.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-04.bin",
+        "duplicates\\copies-1\\dup-04.bin",
+        "duplicates\\copies-2\\dup-04.bin"
+      ]
+    },
+    {
+      "Sha256": "A56FBB66CF381EF553061FDB99D6EC7EE76D46376F837A2AE37575E772DA8B3D",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-01.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-01.bin",
+        "duplicates\\copies-1\\dup-01.bin",
+        "duplicates\\copies-2\\dup-01.bin"
+      ]
+    },
+    {
+      "Sha256": "AF68C030E65C9DA27CF2F6A9F910674A4BF8585D9E15039634CE207FE9A43BEA",
+      "Category": "Duplicate files",
+      "WasteBytes": 540672,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-11.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-11.bin",
+        "duplicates\\copies-1\\dup-11.bin",
+        "duplicates\\copies-2\\dup-11.bin",
+        "duplicates\\copies-3\\dup-11.bin"
+      ]
+    },
+    {
+      "Sha256": "B0D4ABB7B88A62B9143A80F3A67B226CDC1A4A1F279AECE19AB2FAD320FE52DD",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-03.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-03.jpg",
+        "duplicates\\copies-1\\dup-03.jpg"
+      ]
+    },
+    {
+      "Sha256": "BB83AEC108BD11F56393DA8E39175E2D6BEDD2414101BED0FA21148659F51413",
+      "Category": "Duplicate photos",
+      "WasteBytes": 16384,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-24.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-24.jpg",
+        "duplicates\\copies-1\\dup-24.jpg"
+      ]
+    },
+    {
+      "Sha256": "BECD4BB40D2725E6103ACDD3CE3E4442E75124E6A30B84333D718E98B0EC0766",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-33.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-33.jpg",
+        "duplicates\\copies-1\\dup-33.jpg"
+      ]
+    },
+    {
+      "Sha256": "C4D157D16B787D5F96F00980A9427737D92067173F3D531A81FE3D5F8B2F051C",
+      "Category": "Duplicate files",
+      "WasteBytes": 245760,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-02.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-02.bin",
+        "duplicates\\copies-1\\dup-02.bin",
+        "duplicates\\copies-2\\dup-02.bin",
+        "duplicates\\copies-3\\dup-02.bin"
+      ]
+    },
+    {
+      "Sha256": "C5499F3CE2164C68BE572698ECB46EB9CCBA3E06D37C5ACE0C03CF1C873C4EB0",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-13.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-13.bin",
+        "duplicates\\copies-1\\dup-13.bin",
+        "duplicates\\copies-2\\dup-13.bin"
+      ]
+    },
+    {
+      "Sha256": "D6CA14C915F98F3DF1A3C08023CF08D9C0B2CAB0F2ECE5D027D8F232C64216B7",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-34.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-34.bin",
+        "duplicates\\copies-1\\dup-34.bin",
+        "duplicates\\copies-2\\dup-34.bin"
+      ]
+    },
+    {
+      "Sha256": "E93352919461C3B8B79623560BC5E19096B48BDED4D6785502A32F3A2785EBC8",
+      "Category": "Duplicate files",
+      "WasteBytes": 294912,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-22.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-22.bin",
+        "duplicates\\copies-1\\dup-22.bin",
+        "duplicates\\copies-2\\dup-22.bin"
+      ]
+    },
+    {
+      "Sha256": "F7CFB74E487F0CC5765002158114C87E91E03354B9FC6D653E609383618BAEE9",
+      "Category": "Duplicate files",
+      "WasteBytes": 98304,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-31.bin",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-31.bin",
+        "duplicates\\copies-1\\dup-31.bin",
+        "duplicates\\copies-2\\dup-31.bin"
+      ]
+    },
+    {
+      "Sha256": "FE38E42EC6F6BA178A83ADCEC3599904E726CFF76B5A1B43D00FEE1401CA6D36",
+      "Category": "Duplicate photos",
+      "WasteBytes": 114688,
+      "KeeperRelativePath": "duplicates\\copies-0\\dup-15.jpg",
+      "CopyRelativePaths": [
+        "duplicates\\copies-0\\dup-15.jpg",
+        "duplicates\\copies-1\\dup-15.jpg"
+      ]
+    }
+  ],
+  "StorageItems": [
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-4.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-6.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-3.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-4.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-5.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-2.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-3.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-4.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\leaf-6.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-4.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-3.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-4.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-5.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-6.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-2.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-3.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-4.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-5.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-2.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-3.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-4.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-4.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-5.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-6.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-2.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-3.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-4.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-5.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-6.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-1.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-2.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-3.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-4.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-5.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-0.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-1.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-2.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-3.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-4.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 5916,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\leaf-6.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\leaf-6.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\leaf-4.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\leaf-5.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\leaf-6.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-3.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-4.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-5.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\leaf-6.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-2.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-3.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-4.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-5.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\leaf-6.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-1.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-2.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-3.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-4.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-5.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\leaf-6.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-0.dat",
+      "SizeBytes": 4758,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-1.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-2.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-3.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-4.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-5.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\leaf-6.dat",
+      "SizeBytes": 5916,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-0.dat",
+      "SizeBytes": 4951,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-1.dat",
+      "SizeBytes": 5144,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-2.dat",
+      "SizeBytes": 5337,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-3.dat",
+      "SizeBytes": 5530,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-4.dat",
+      "SizeBytes": 5723,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-5.dat",
+      "SizeBytes": 5916,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest files",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6\\lvl-7\\lvl-8\\lvl-9\\leaf-6.dat",
+      "SizeBytes": 6109,
+      "FileCount": 1
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree",
+      "SizeBytes": 3476025,
+      "FileCount": 1050
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-00",
+      "SizeBytes": 137165,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-00\\lvl-0",
+      "SizeBytes": 137165,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-00\\lvl-0\\lvl-1",
+      "SizeBytes": 129528,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-00\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 120540,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-01",
+      "SizeBytes": 150675,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-01\\lvl-0",
+      "SizeBytes": 150675,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-01\\lvl-0\\lvl-1",
+      "SizeBytes": 141687,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-01\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 131348,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-02",
+      "SizeBytes": 164185,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-02\\lvl-0",
+      "SizeBytes": 164185,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-02\\lvl-0\\lvl-1",
+      "SizeBytes": 153846,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-02\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 142156,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-02\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 129115,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03",
+      "SizeBytes": 177695,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03\\lvl-0",
+      "SizeBytes": 177695,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03\\lvl-0\\lvl-1",
+      "SizeBytes": 166005,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 152964,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 138572,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-03\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 122829,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04",
+      "SizeBytes": 191205,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04\\lvl-0",
+      "SizeBytes": 191205,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04\\lvl-0\\lvl-1",
+      "SizeBytes": 178164,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 163772,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 148029,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-04\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 130935,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05",
+      "SizeBytes": 204715,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05\\lvl-0",
+      "SizeBytes": 204715,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05\\lvl-0\\lvl-1",
+      "SizeBytes": 190323,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 174580,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 157486,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-05\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 139041,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06",
+      "SizeBytes": 218225,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0",
+      "SizeBytes": 218225,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0\\lvl-1",
+      "SizeBytes": 202482,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 185388,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 166943,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 147147,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-06\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 126000,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07",
+      "SizeBytes": 231735,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0",
+      "SizeBytes": 231735,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0\\lvl-1",
+      "SizeBytes": 214641,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 196196,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 176400,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 155253,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-07\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 132755,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08",
+      "SizeBytes": 245245,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0",
+      "SizeBytes": 245245,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1",
+      "SizeBytes": 226800,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 207004,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 185857,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 163359,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-08\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 139510,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09",
+      "SizeBytes": 258755,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0",
+      "SizeBytes": 258755,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1",
+      "SizeBytes": 238959,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 217812,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 195314,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 171465,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-09\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 146265,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10",
+      "SizeBytes": 272265,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0",
+      "SizeBytes": 272265,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1",
+      "SizeBytes": 251118,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 228620,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 204771,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 179571,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 153020,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-10\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6",
+      "SizeBytes": 125118,
+      "FileCount": 28
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11",
+      "SizeBytes": 285775,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0",
+      "SizeBytes": 285775,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1",
+      "SizeBytes": 263277,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 239428,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 214228,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 187677,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 159775,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-11\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6",
+      "SizeBytes": 130522,
+      "FileCount": 28
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12",
+      "SizeBytes": 299285,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0",
+      "SizeBytes": 299285,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1",
+      "SizeBytes": 275436,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 250236,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 223685,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 195783,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 166530,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-12\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6",
+      "SizeBytes": 135926,
+      "FileCount": 28
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13",
+      "SizeBytes": 312795,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0",
+      "SizeBytes": 312795,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1",
+      "SizeBytes": 287595,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 261044,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 233142,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 203889,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 173285,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-13\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6",
+      "SizeBytes": 141330,
+      "FileCount": 28
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14",
+      "SizeBytes": 326305,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0",
+      "SizeBytes": 326305,
+      "FileCount": 70
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1",
+      "SizeBytes": 299754,
+      "FileCount": 63
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2",
+      "SizeBytes": 271852,
+      "FileCount": 56
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3",
+      "SizeBytes": 242599,
+      "FileCount": 49
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4",
+      "SizeBytes": 211995,
+      "FileCount": 42
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5",
+      "SizeBytes": 180040,
+      "FileCount": 35
+    },
+    {
+      "Category": "Largest folders",
+      "RelativePath": "deep-tree\\branch-14\\lvl-0\\lvl-1\\lvl-2\\lvl-3\\lvl-4\\lvl-5\\lvl-6",
+      "SizeBytes": 146734,
+      "FileCount": 28
+    }
+  ],
+  "SafeEnumBytes": 5575184,
+  "SafeEnumFiles": 2746,
+  "SafeEnumFolders": 249
+}

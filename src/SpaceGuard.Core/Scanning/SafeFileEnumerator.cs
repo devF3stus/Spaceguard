@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Threading;
 
 namespace SpaceGuard.Core.Scanning;
@@ -46,70 +47,95 @@ public static class SafeFileEnumerator
             return default;
         }
 
-        long totalBytes = 0;
-        int fileCount = 0;
-        int folderCount = 0;
-        DateTime latestUtc = DateTime.MinValue;
-
-        var pending = new Stack<string>();
-        pending.Push(directoryPath);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var options = new EnumerationOptions
         {
             AttributesToSkip = FileAttributes.ReparsePoint,
             IgnoreInaccessible = true,
-            RecurseSubdirectories = false,
+            RecurseSubdirectories = true,
             ReturnSpecialDirectories = false
         };
 
-        while (pending.Count > 0)
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            string current = pending.Pop();
-            folderCount++;
-            onFoldersVisited?.Invoke(folderCount);
-
-            IEnumerable<FileSystemInfo> entries;
-            try
+            using var enumerator = new DirectoryMeasureEnumerator(directoryPath, options, cancellationToken, onFoldersVisited);
+            onFoldersVisited?.Invoke(1);
+            while (enumerator.MoveNext())
             {
-                entries = new DirectoryInfo(current).EnumerateFileSystemInfos("*", options);
-            }
-            catch
-            {
-                continue;
             }
 
-            foreach (FileSystemInfo entry in entries)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    if (IsReparseOrPlaceholder(entry.Attributes))
-                        continue;
+            return enumerator.ToStats();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return default;
+        }
+    }
 
-                    if (entry is DirectoryInfo subDir)
-                    {
-                        if (subDir.LastWriteTimeUtc > latestUtc)
-                            latestUtc = subDir.LastWriteTimeUtc;
-                        pending.Push(subDir.FullName);
-                    }
-                    else if (entry is FileInfo file)
-                    {
-                        fileCount++;
-                        long len = Math.Max(0, file.Length);
-                        totalBytes = StorageMetrics.AddSaturated(totalBytes, len);
-                        if (file.LastWriteTimeUtc > latestUtc)
-                            latestUtc = file.LastWriteTimeUtc;
-                    }
-                }
-                catch
-                {
-                    // Never crash on a single unreadable, long-path, or locked entry.
-                }
-            }
+    private sealed class DirectoryMeasureEnumerator : FileSystemEnumerator<byte>
+    {
+        private readonly CancellationToken _cancellationToken;
+        private readonly Action<int>? _onFoldersVisited;
+        private long _totalBytes;
+        private int _fileCount;
+        private int _folderCount = 1;
+        private DateTime _latestUtc = DateTime.MinValue;
+
+        public DirectoryMeasureEnumerator(
+            string directory,
+            EnumerationOptions options,
+            CancellationToken cancellationToken,
+            Action<int>? onFoldersVisited)
+            : base(directory, options)
+        {
+            _cancellationToken = cancellationToken;
+            _onFoldersVisited = onFoldersVisited;
         }
 
-        return new DirectoryStats(totalBytes, fileCount, folderCount, latestUtc == DateTime.MinValue ? DateTime.UtcNow : latestUtc);
+        protected override byte TransformEntry(ref FileSystemEntry entry) => 0;
+
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            if (entry.IsDirectory || IsReparseOrPlaceholder(entry.Attributes))
+                return false;
+
+            _fileCount++;
+            long len = Math.Max(0, entry.Length);
+            _totalBytes = StorageMetrics.AddSaturated(_totalBytes, len);
+
+            DateTime mtime = entry.LastWriteTimeUtc.UtcDateTime;
+            if (mtime > _latestUtc)
+                _latestUtc = mtime;
+
+            return false;
+        }
+
+        protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            if (IsReparseOrPlaceholder(entry.Attributes))
+                return false;
+
+            _folderCount++;
+            _onFoldersVisited?.Invoke(_folderCount);
+
+            DateTime mtime = entry.LastWriteTimeUtc.UtcDateTime;
+            if (mtime > _latestUtc)
+                _latestUtc = mtime;
+
+            return true;
+        }
+
+        public DirectoryStats ToStats() =>
+            new(_totalBytes, _fileCount, _folderCount, _latestUtc == DateTime.MinValue ? DateTime.UtcNow : _latestUtc);
     }
 
     public static IReadOnlyList<FileSystemInfo> EnumerateTopLevelSafe(string directoryPath, string searchPattern = "*")

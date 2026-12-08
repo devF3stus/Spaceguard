@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -29,11 +30,13 @@ public sealed class StorageAnalyzerScanner : IScanner
 
     private readonly TierClassifier _classifier;
     private readonly ILoggerService _logger;
+    private readonly ScanScheduler _scheduler;
 
-    public StorageAnalyzerScanner(TierClassifier classifier, ILoggerService logger)
+    public StorageAnalyzerScanner(TierClassifier classifier, ILoggerService logger, ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "storage";
@@ -56,13 +59,15 @@ public sealed class StorageAnalyzerScanner : IScanner
         if (roots.Length == 0)
             yield break;
 
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
+        string driveHint = roots[0];
+
         progress?.Report(new ScanProgress { StatusText = "Indexing folders and measuring file sizes…" });
 
-        var (largestFolders, largestFiles, totalFiles, totalBytes, foldersChecked) = await Task.Run(() =>
+        var (largestFolders, largestFiles, totalFiles, totalBytes, foldersChecked) = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
         {
             var folders = new Dictionary<string, FolderAggregate>(StringComparer.OrdinalIgnoreCase);
             var topFiles = new PriorityQueue<FileRecord, long>();
-            var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long bytesSum = 0;
             int filesSum = 0;
             int dirsVisited = 0;
@@ -75,8 +80,22 @@ public sealed class StorageAnalyzerScanner : IScanner
                 ReturnSpecialDirectories = false
             };
 
+            // NormalizeRoots removes overlapping/nested roots and reparse points are skipped below,
+            // so every file under each root is visited once without maintaining a full-path seen HashSet.
             foreach (string root in roots)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (SafeFileEnumerator.IsReparseOrPlaceholder(File.GetAttributes(root)))
+                        continue;
+                }
+                catch
+                {
+                    continue;
+                }
+
+                string normRoot = root.TrimEnd('\\');
                 var stack = new Stack<string>();
                 stack.Push(root);
 
@@ -86,10 +105,54 @@ public sealed class StorageAnalyzerScanner : IScanner
                     string current = stack.Pop();
                     dirsVisited++;
 
-                    IEnumerable<FileSystemInfo> entries;
+                    long dirDirectBytes = 0;
+                    int dirDirectFiles = 0;
+                    DateTime dirLatestUtc = DateTime.MinValue;
+
                     try
                     {
-                        entries = new DirectoryInfo(current).EnumerateFileSystemInfos("*", enumOptions);
+                        var dirEnumerable = new FileSystemEnumerable<byte>(
+                            current,
+                            (ref FileSystemEntry _) => 0,
+                            enumOptions)
+                        {
+                            ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                            {
+                                cancellationToken.ThrowIfCancellationRequested();
+                                if (SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes))
+                                    return false;
+
+                                if (entry.IsDirectory)
+                                {
+                                    stack.Push(entry.ToFullPath());
+                                    return false;
+                                }
+
+                                long len = Math.Max(0, entry.Length);
+                                DateTime mtime = entry.LastWriteTimeUtc.UtcDateTime;
+
+                                filesSum++;
+                                dirDirectFiles++;
+                                dirDirectBytes = StorageMetrics.AddSaturated(dirDirectBytes, len);
+                                if (mtime > dirLatestUtc)
+                                    dirLatestUtc = mtime;
+
+                                if (topFiles.Count < ResultLimit || (topFiles.TryPeek(out _, out long smallest) && len > smallest))
+                                {
+                                    EnqueueTopFile(topFiles, new FileRecord(entry.ToFullPath(), len, mtime));
+                                }
+
+                                return false;
+                            }
+                        };
+
+                        foreach (byte _ in dirEnumerable)
+                        {
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
                     }
                     catch (Exception ex)
                     {
@@ -97,57 +160,32 @@ public sealed class StorageAnalyzerScanner : IScanner
                         continue;
                     }
 
-                    foreach (FileSystemInfo entry in entries)
+                    if (dirDirectFiles > 0)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        try
+                        bytesSum = StorageMetrics.AddSaturated(bytesSum, dirDirectBytes);
+
+                        // Propagate totals up the ancestor chain once per directory instead of once per file.
+                        string? dir = current;
+                        while (!string.IsNullOrWhiteSpace(dir))
                         {
-                            if (SafeFileEnumerator.IsReparseOrPlaceholder(entry.Attributes))
-                                continue;
-
-                            if (entry is DirectoryInfo subDir)
+                            if (!folders.TryGetValue(dir, out FolderAggregate? agg))
                             {
-                                stack.Push(subDir.FullName);
-                                continue;
+                                agg = new FolderAggregate();
+                                folders[dir] = agg;
                             }
+                            agg.Bytes = StorageMetrics.AddSaturated(agg.Bytes, dirDirectBytes);
+                            agg.Files += dirDirectFiles;
+                            if (dirLatestUtc > agg.LatestUtc)
+                                agg.LatestUtc = dirLatestUtc;
 
-                            if (entry is FileInfo file)
-                            {
-                                string fullPath = Path.GetFullPath(file.FullName);
-                                if (!seenFiles.Add(fullPath))
-                                    continue;
+                            if (string.Equals(dir.TrimEnd('\\'), normRoot, StringComparison.OrdinalIgnoreCase))
+                                break;
 
-                                long len = Math.Max(0, file.Length);
-                                filesSum++;
-                                bytesSum = StorageMetrics.AddSaturated(bytesSum, len);
-
-                                EnqueueTopFile(topFiles, new FileRecord(fullPath, len, file.LastWriteTimeUtc));
-
-                                string? dir = Path.GetDirectoryName(fullPath);
-                                string normRoot = root.TrimEnd('\\');
-                                while (!string.IsNullOrWhiteSpace(dir))
-                                {
-                                    if (!folders.TryGetValue(dir, out FolderAggregate? agg))
-                                    {
-                                        agg = new FolderAggregate();
-                                        folders[dir] = agg;
-                                    }
-                                    agg.Bytes = StorageMetrics.AddSaturated(agg.Bytes, len);
-                                    agg.Files++;
-                                    if (file.LastWriteTimeUtc > agg.LatestUtc)
-                                        agg.LatestUtc = file.LastWriteTimeUtc;
-
-                                    if (string.Equals(dir.TrimEnd('\\'), normRoot, StringComparison.OrdinalIgnoreCase))
-                                        break;
-
-                                    string? parent = Path.GetDirectoryName(dir);
-                                    if (string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase))
-                                        break;
-                                    dir = parent;
-                                }
-                            }
+                            string? parent = Path.GetDirectoryName(dir);
+                            if (string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase))
+                                break;
+                            dir = parent;
                         }
-                        catch { }
                     }
 
                     if (dirsVisited % 250 == 0)

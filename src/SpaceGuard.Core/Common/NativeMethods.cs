@@ -7,6 +7,79 @@ namespace SpaceGuard.Core.Common;
 
 internal static class NativeMethods
 {
+    // Thread Priority & Background I/O Mode
+    public const int THREAD_MODE_BACKGROUND_BEGIN = 0x00010000;
+    public const int THREAD_MODE_BACKGROUND_END = 0x00020000;
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetCurrentThread();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetThreadPriority(IntPtr hThread, int nPriority);
+
+    // Storage Media Detection (SSD vs HDD)
+    public const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
+    public const uint IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000;
+    public const uint StorageDeviceSeekPenaltyProperty = 7;
+    public const uint PropertyStandardQuery = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STORAGE_PROPERTY_QUERY
+    {
+        public uint PropertyId;
+        public uint QueryType;
+        public byte AdditionalParameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DEVICE_SEEK_PENALTY_DESCRIPTOR
+    {
+        public uint Version;
+        public uint Size;
+        [MarshalAs(UnmanagedType.U1)]
+        public bool IncursSeekPenalty;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DISK_EXTENT
+    {
+        public uint DiskNumber;
+        public long StartingOffset;
+        public long ExtentLength;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct VOLUME_DISK_EXTENTS
+    {
+        public uint NumberOfDiskExtents;
+        public DISK_EXTENT Extents;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControlSeekPenalty(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        ref STORAGE_PROPERTY_QUERY lpInBuffer,
+        uint nInBufferSize,
+        out DEVICE_SEEK_PENALTY_DESCRIPTOR lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", EntryPoint = "DeviceIoControl", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeviceIoControlDiskExtents(
+        SafeFileHandle hDevice,
+        uint dwIoControlCode,
+        IntPtr lpInBuffer,
+        uint nInBufferSize,
+        out VOLUME_DISK_EXTENTS lpOutBuffer,
+        uint nOutBufferSize,
+        out uint lpBytesReturned,
+        IntPtr lpOverlapped);
+
     // Process Access Rights
     public const uint PROCESS_QUERY_INFORMATION = 0x0400;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -225,6 +298,7 @@ internal static class NativeMethods
     public const uint FOF_ALLOWUNDO = 0x0040;
     public const uint FOF_NOERRORUI = 0x0400;
     public const uint FOFX_RECYCLEONDELETE = 0x00080000;
+    public const uint SIGDN_FILESYSPATH = 0x80058000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct SHQUERYRBINFO
@@ -243,6 +317,14 @@ internal static class NativeMethods
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
     public static extern int SHCreateItemFromParsingName(
         [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    public static extern int SHCreateItemFromRelativeName(
+        IShellItem psiParent,
+        [MarshalAs(UnmanagedType.LPWStr)] string pszName,
         IntPtr pbc,
         ref Guid riid,
         [MarshalAs(UnmanagedType.Interface)] out IShellItem ppv);
@@ -268,12 +350,51 @@ internal static class NativeMethods
     }
 
     [ComImport]
+    [Guid("04b0f1a7-9490-44bc-96e1-4296a31252e2")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IFileOperationProgressSink
+    {
+        [PreserveSig]
+        int StartOperations();
+        [PreserveSig]
+        int FinishOperations(int hrResult);
+        [PreserveSig]
+        int PreRenameItem(uint dwFlags, IShellItem psiItem, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName);
+        [PreserveSig]
+        int PostRenameItem(uint dwFlags, IShellItem psiItem, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, int hrRename, IShellItem? psiNewlyCreated);
+        [PreserveSig]
+        int PreMoveItem(uint dwFlags, IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName);
+        [PreserveSig]
+        int PostMoveItem(uint dwFlags, IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, int hrMove, IShellItem? psiNewlyCreated);
+        [PreserveSig]
+        int PreCopyItem(uint dwFlags, IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName);
+        [PreserveSig]
+        int PostCopyItem(uint dwFlags, IShellItem psiItem, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, int hrCopy, IShellItem? psiNewlyCreated);
+        [PreserveSig]
+        int PreDeleteItem(uint dwFlags, IShellItem psiItem);
+        [PreserveSig]
+        int PostDeleteItem(uint dwFlags, IShellItem psiItem, int hrDelete, IShellItem? psiNewlyCreated);
+        [PreserveSig]
+        int PreNewItem(uint dwFlags, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName);
+        [PreserveSig]
+        int PostNewItem(uint dwFlags, IShellItem psiDestinationFolder, [MarshalAs(UnmanagedType.LPWStr)] string pszNewName, [MarshalAs(UnmanagedType.LPWStr)] string? pszTemplateName, uint dwFileAttributes, int hrNew, IShellItem? psiNewItem);
+        [PreserveSig]
+        int UpdateProgress(uint iWorkTotal, uint iWorkSoFar);
+        [PreserveSig]
+        int ResetTimer();
+        [PreserveSig]
+        int PauseTimer();
+        [PreserveSig]
+        int ResumeTimer();
+    }
+
+    [ComImport]
     [Guid("947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IFileOperation
     {
         [PreserveSig]
-        int Advise(IntPtr pfops, out uint pdwCookie);
+        int Advise([MarshalAs(UnmanagedType.Interface)] IFileOperationProgressSink pfops, out uint pdwCookie);
         [PreserveSig]
         int Unadvise(uint dwCookie);
         [PreserveSig]

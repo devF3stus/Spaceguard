@@ -80,17 +80,20 @@ public sealed partial class InstallerScanner : IScanner
     private readonly IInstalledAppsProvider _installedApps;
     private readonly ILoggerService _logger;
     private readonly InstallerScannerOptions _options;
+    private readonly ScanScheduler _scheduler;
 
     public InstallerScanner(
         TierClassifier classifier,
         ILoggerService logger,
         IInstalledAppsProvider? installedApps = null,
-        InstallerScannerOptions? options = null)
+        InstallerScannerOptions? options = null,
+        ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _installedApps = installedApps ?? new WindowsInstalledAppsProvider();
         _options = options ?? new InstallerScannerOptions();
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "installers";
@@ -108,6 +111,8 @@ public sealed partial class InstallerScanner : IScanner
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
 
         IReadOnlyCollection<string> installedNames = await Task.Run(_installedApps.GetInstalledApplicationNames, cancellationToken).ConfigureAwait(false);
         string[] roots = BuildRoots();
@@ -138,7 +143,7 @@ public sealed partial class InstallerScanner : IScanner
                 BytesFound = bytesFound
             });
 
-            var found = await Task.Run(() =>
+            var found = await _scheduler.RunWorkItemAsync(root, ScanPriority.User, () =>
             {
                 var items = new List<CleanupItem>();
                 try

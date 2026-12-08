@@ -39,12 +39,18 @@ public sealed class TempFilesScanner : IScanner
     private readonly TierClassifier _classifier;
     private readonly ILoggerService _logger;
     private readonly TempFilesScannerOptions _options;
+    private readonly ScanScheduler _scheduler;
 
-    public TempFilesScanner(TierClassifier classifier, ILoggerService logger, TempFilesScannerOptions? options = null)
+    public TempFilesScanner(
+        TierClassifier classifier,
+        ILoggerService logger,
+        TempFilesScannerOptions? options = null,
+        ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _options = options ?? new TempFilesScannerOptions();
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public string Id => "temp-files";
@@ -62,6 +68,8 @@ public sealed class TempFilesScanner : IScanner
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        using IDisposable userScope = _scheduler.BeginUserScanScope();
 
         var targets = BuildTargets();
         int totalTargets = Math.Max(1, targets.Count);
@@ -83,7 +91,9 @@ public sealed class TempFilesScanner : IScanner
                 PercentComplete = StorageMetrics.ComputePercent(i, totalTargets)
             });
 
-            CleanupItem? item = await Task.Run(
+            CleanupItem? item = await _scheduler.RunWorkItemAsync(
+                target.Path,
+                ScanPriority.User,
                 () => InspectContainerOrFolder(target, ref foldersChecked, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
 
@@ -96,7 +106,9 @@ public sealed class TempFilesScanner : IScanner
         }
 
         // Thumbnail & icon caches in Explorer folder (filtered by filename prefix).
-        CleanupItem? thumbItem = await Task.Run(
+        CleanupItem? thumbItem = await _scheduler.RunWorkItemAsync(
+            _options.LocalAppDataDirectory,
+            ScanPriority.User,
             () => InspectExplorerCaches(ref foldersChecked, cancellationToken),
             cancellationToken).ConfigureAwait(false);
         if (thumbItem != null)

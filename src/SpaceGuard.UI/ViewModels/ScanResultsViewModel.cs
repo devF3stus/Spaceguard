@@ -13,6 +13,7 @@ using System.Windows.Threading;
 using SpaceGuard.Core.Abstractions;
 using SpaceGuard.Core.Safety;
 using SpaceGuard.Core.Scanning;
+using SpaceGuard.UI.Helpers;
 
 namespace SpaceGuard.UI.ViewModels;
 
@@ -22,6 +23,9 @@ public sealed record AgeFilterOptionItem(string Label, int? MinDays);
 
 public sealed class ScanResultsViewModel : ViewModelBase
 {
+    private const int StreamingFlushIntervalMs = 300;
+    private const int StreamingFlushBatchLimit = 1000;
+
     private static readonly Brush[] SegmentPalette =
     {
         CreateBrush(88, 166, 255),   // Blue
@@ -75,6 +79,8 @@ public sealed class ScanResultsViewModel : ViewModelBase
     private int _protectedItemCount;
     private int _selectedCount;
     private long _selectedBytes;
+    private int _streamingSelectedCount;
+    private long _streamingSelectedBytes;
     private bool _suppressRebuild;
 
     public ScanResultsViewModel(
@@ -136,8 +142,8 @@ public sealed class ScanResultsViewModel : ViewModelBase
     public Func<string, PreDeletePlan, bool, IProgress<SafeDeleteProgress>, CancellationToken, Task<SafeDeleteBatchResult>?>? CustomExecutionHandler { get; set; }
     public Action<string>? UserExclusionAdded { get; set; }
 
-    public ObservableCollection<StorageSegmentViewModel> StorageSegments { get; } = new();
-    public ObservableCollection<ResultRowViewModel> VisibleRows { get; } = new();
+    public RangeObservableCollection<StorageSegmentViewModel> StorageSegments { get; } = new();
+    public RangeObservableCollection<ResultRowViewModel> VisibleRows { get; } = new();
     public IReadOnlyList<SortOptionItem> SortOptions { get; }
     public IReadOnlyList<TierFilterOptionItem> TierOptions { get; }
     public IReadOnlyList<AgeFilterOptionItem> AgeOptions { get; }
@@ -353,7 +359,10 @@ public sealed class ScanResultsViewModel : ViewModelBase
         StorageSegments.Clear();
         VisibleRows.Clear();
         ProtectedItemCount = 0;
-        UpdateSelectionSummary();
+        _streamingSelectedCount = 0;
+        _streamingSelectedBytes = 0;
+        SelectedCount = 0;
+        SelectedBytes = 0;
 
         _driveTotalBytes = ResolveDriveTotalBytes(request);
         IsScanning = true;
@@ -373,7 +382,7 @@ public sealed class ScanResultsViewModel : ViewModelBase
         var pendingBatch = new List<CleanupItem>();
         DateTime lastFlushUtc = DateTime.UtcNow;
 
-        var progress = new Progress<ScanProgress>(p =>
+        var rawProgress = new Progress<ScanProgress>(p =>
         {
             ProgressText = p.StatusText;
             ProgressDetail = p.ProjectsFound > 0
@@ -390,58 +399,67 @@ public sealed class ScanResultsViewModel : ViewModelBase
                 IsIndeterminateProgress = true;
             }
         });
+        var throttledProgress = new ThrottledProgress<ScanProgress>(rawProgress, TimeSpan.FromMilliseconds(100));
 
         try
         {
-            await foreach (CleanupItem item in scanner.ScanAsync(request, progress, ct).ConfigureAwait(false))
+            await foreach (CleanupItem item in scanner.ScanAsync(request, throttledProgress, ct).ConfigureAwait(false))
             {
                 pendingBatch.Add(item);
                 DateTime now = DateTime.UtcNow;
-                if (pendingBatch.Count >= 40 || (now - lastFlushUtc).TotalMilliseconds >= 85)
+                if (pendingBatch.Count >= StreamingFlushBatchLimit || (now - lastFlushUtc).TotalMilliseconds >= StreamingFlushIntervalMs)
                 {
                     var flush = pendingBatch.ToArray();
                     pendingBatch.Clear();
                     lastFlushUtc = now;
-                    await DispatchToUiAsync(() => AppendItems(flush));
+                    await FlushStreamingBatchAsync(flush, computePreDeletePlan: false, onBeforeUiApply: null, ct).ConfigureAwait(false);
                 }
             }
 
-            if (pendingBatch.Count > 0)
-            {
-                var flush = pendingBatch.ToArray();
-                pendingBatch.Clear();
-                await DispatchToUiAsync(() => AppendItems(flush));
-            }
+            throttledProgress.Flush();
+            CleanupItem[] remainingBatch = pendingBatch.Count > 0 ? pendingBatch.ToArray() : Array.Empty<CleanupItem>();
+            pendingBatch.Clear();
 
-            await DispatchToUiAsync(() =>
-            {
-                IsScanning = false;
-                IsIndeterminateProgress = false;
-                ProgressPercent = 100;
-                ProgressText = $"Scan complete · {_allItems.Count:N0} item(s) found";
-                RebuildAllPresentations();
-            });
+            await FlushStreamingBatchAsync(
+                remainingBatch,
+                computePreDeletePlan: true,
+                onBeforeUiApply: () =>
+                {
+                    IsScanning = false;
+                    IsIndeterminateProgress = false;
+                    ProgressPercent = 100;
+                    ProgressText = $"Scan complete · {_allItems.Count:N0} item(s) found";
+                },
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            await DispatchToUiAsync(() =>
-            {
-                IsScanning = false;
-                IsIndeterminateProgress = false;
-                ProgressText = $"Scan canceled · showing {_allItems.Count:N0} item(s) found so far";
-                RebuildAllPresentations();
-            });
+            pendingBatch.Clear();
+            await FlushStreamingBatchAsync(
+                Array.Empty<CleanupItem>(),
+                computePreDeletePlan: true,
+                onBeforeUiApply: () =>
+                {
+                    IsScanning = false;
+                    IsIndeterminateProgress = false;
+                    ProgressText = $"Scan canceled · showing {_allItems.Count:N0} item(s) found so far";
+                },
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError($"Scanner '{scanner.Id}' failed", ex);
-            await DispatchToUiAsync(() =>
-            {
-                IsScanning = false;
-                IsIndeterminateProgress = false;
-                ProgressText = $"Scan failed: {ex.Message}";
-                RebuildAllPresentations();
-            });
+            pendingBatch.Clear();
+            await FlushStreamingBatchAsync(
+                Array.Empty<CleanupItem>(),
+                computePreDeletePlan: true,
+                onBeforeUiApply: () =>
+                {
+                    IsScanning = false;
+                    IsIndeterminateProgress = false;
+                    ProgressText = $"Scan failed: {ex.Message}";
+                },
+                CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -460,23 +478,122 @@ public sealed class ScanResultsViewModel : ViewModelBase
         _collapsedCategories.Clear();
         _expandedItemPaths.Clear();
         _categoryColors.Clear();
+        _streamingSelectedCount = 0;
+        _streamingSelectedBytes = 0;
 
-        AppendItems(items.ToArray());
+        AppendItemsWithoutRebuild(items.ToArray());
         IsScanning = false;
         IsIndeterminateProgress = false;
         ProgressText = $"Loaded {_allItems.Count:N0} item(s)";
         RebuildAllPresentations();
     }
 
-    private void AppendItems(CleanupItem[] batch)
+    private void AppendItemsWithoutRebuild(CleanupItem[] batch)
     {
         foreach (CleanupItem item in batch)
         {
             _allItems.Add(item);
             RegisterSelectableTree(item, parentSelectedByDefault: item.IsSelectedByDefault && !item.IsContainerOnly);
         }
+    }
 
-        RebuildAllPresentations();
+    private async Task FlushStreamingBatchAsync(
+        CleanupItem[] batch,
+        bool computePreDeletePlan,
+        Action? onBeforeUiApply,
+        CancellationToken ct)
+    {
+        PresentationBuildInput? snapshot = null;
+
+        await DispatchToUiAsync(() =>
+        {
+            if (batch.Length > 0)
+            {
+                AppendItemsWithoutRebuild(batch);
+            }
+
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            snapshot = CapturePresentationSnapshot(includePreDeletePlanData: computePreDeletePlan);
+        }).ConfigureAwait(false);
+
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        PresentationBuildResult built = await Task.Run(
+            () => BuildPresentationCore(snapshot, rebuildSegments: true, rebuildRows: true),
+            ct).ConfigureAwait(false);
+
+        await DispatchToUiAsync(() =>
+        {
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            onBeforeUiApply?.Invoke();
+            ApplyPresentationResult(built, rebuildSegments: true, useStreamingSelectionCounts: !computePreDeletePlan);
+        }).ConfigureAwait(false);
+    }
+
+    private PresentationBuildInput CapturePresentationSnapshot(bool includePreDeletePlanData)
+    {
+        var filterOptions = new ScanFilterOptions(
+            SearchText: SearchText,
+            CategoryFilter: ActiveCategoryFilter,
+            TierFilter: SelectedTierOption.Mode,
+            MinAgeDays: SelectedAgeOption.MinDays,
+            IncludeProtected: ShowProtectedItems,
+            SortOrder: SelectedSortOption.Order);
+
+        return new PresentationBuildInput(
+            Items: _allItems.ToArray(),
+            FilterOptions: filterOptions,
+            SelectedPaths: new HashSet<string>(_selectedPaths, StringComparer.OrdinalIgnoreCase),
+            CollapsedCategories: new HashSet<string>(_collapsedCategories, StringComparer.OrdinalIgnoreCase),
+            ExpandedItemPaths: new HashSet<string>(_expandedItemPaths, StringComparer.OrdinalIgnoreCase),
+            CategoryColors: new Dictionary<string, Brush>(_categoryColors, StringComparer.OrdinalIgnoreCase),
+            HoveredCategory: HoveredCategory,
+            ActiveCategoryFilter: ActiveCategoryFilter,
+            DriveTotalBytes: _driveTotalBytes,
+            SelectableByPathForPlan: includePreDeletePlanData
+                ? new Dictionary<string, CleanupItem>(_selectableByPath, StringComparer.OrdinalIgnoreCase)
+                : null);
+    }
+
+    private void ApplyPresentationResult(PresentationBuildResult built, bool rebuildSegments, bool useStreamingSelectionCounts)
+    {
+        foreach (KeyValuePair<string, Brush> kvp in built.CategoryColors)
+        {
+            _categoryColors.TryAdd(kvp.Key, kvp.Value);
+        }
+
+        if (rebuildSegments)
+        {
+            ProtectedItemCount = built.ProtectedCount;
+            ScanSummaryText = built.ScanSummaryText;
+            StorageSegments.ReplaceAll(built.Segments);
+        }
+
+        VisibleRows.ReplaceAll(built.Rows);
+
+        if (built.Plan is not null)
+        {
+            SelectedCount = built.Plan.TotalCount;
+            SelectedBytes = built.Plan.TotalBytes;
+        }
+        else if (useStreamingSelectionCounts)
+        {
+            SelectedCount = _streamingSelectedCount;
+            SelectedBytes = _streamingSelectedBytes;
+        }
+
+        OnPropertyChanged(nameof(IsEmptyState));
     }
 
     private void RegisterSelectableTree(CleanupItem item, bool parentSelectedByDefault)
@@ -484,8 +601,11 @@ public sealed class ScanResultsViewModel : ViewModelBase
         if (!item.IsProtected && !item.IsContainerOnly && !string.IsNullOrWhiteSpace(item.Path))
         {
             _selectableByPath[item.Path] = item;
-            if (parentSelectedByDefault)
-                _selectedPaths.Add(item.Path);
+            if (parentSelectedByDefault && _selectedPaths.Add(item.Path))
+            {
+                _streamingSelectedCount++;
+                _streamingSelectedBytes = StorageMetrics.AddSaturated(_streamingSelectedBytes, StorageMetrics.SumEffectiveSize(item));
+            }
         }
 
         foreach (CleanupItem child in item.Children)
@@ -494,141 +614,169 @@ public sealed class ScanResultsViewModel : ViewModelBase
                 continue;
 
             _selectableByPath[child.Path] = child;
-            if (!parentSelectedByDefault && child.IsSelectedByDefault)
-                _selectedPaths.Add(child.Path);
+            if (!parentSelectedByDefault && child.IsSelectedByDefault && _selectedPaths.Add(child.Path))
+            {
+                _streamingSelectedCount++;
+                _streamingSelectedBytes = StorageMetrics.AddSaturated(_streamingSelectedBytes, StorageMetrics.SumEffectiveSize(child));
+            }
         }
     }
 
     private void RebuildAllPresentations()
     {
-        var nonProtected = _allItems.Where(i => !i.IsProtected).ToArray();
-        ProtectedItemCount = _allItems.Count(i => i.IsProtected) +
-                             _allItems.Sum(i => i.Children.Count(c => c.IsProtected));
-
-        ScanMetricsSummary summary = StorageMetrics.Summarize(nonProtected, _driveTotalBytes);
-        ScanSummaryText = $"Total: {StorageMetrics.FormatBytes(summary.TotalBytes)} · Safely reclaimable: {StorageMetrics.FormatBytes(summary.SafeReclaimableBytes)} · Caution: {StorageMetrics.FormatBytes(summary.CautionBytes)} · Protected: {ProtectedItemCount:N0}";
-
-        StorageSegments.Clear();
-        foreach (CategoryBreakdown cat in summary.Categories)
-        {
-            Brush brush = GetOrAssignCategoryBrush(cat.Category);
-            var seg = new StorageSegmentViewModel(
-                cat.Category,
-                cat.SizeBytes,
-                cat.ItemCount,
-                cat.PercentOfScan,
-                cat.PercentOfDrive,
-                brush)
-            {
-                IsActiveFilter = string.Equals(ActiveCategoryFilter, cat.Category, StringComparison.OrdinalIgnoreCase),
-                IsHovered = string.Equals(HoveredCategory, cat.Category, StringComparison.OrdinalIgnoreCase)
-            };
-            StorageSegments.Add(seg);
-        }
-
-        RebuildVisibleRows();
-        UpdateSelectionSummary();
+        PresentationBuildInput input = CapturePresentationSnapshot(includePreDeletePlanData: true);
+        PresentationBuildResult result = BuildPresentationCore(input, rebuildSegments: true, rebuildRows: true);
+        ApplyPresentationResult(result, rebuildSegments: true, useStreamingSelectionCounts: false);
     }
 
     private void RebuildVisibleRows()
     {
-        var options = new ScanFilterOptions(
-            SearchText: SearchText,
-            CategoryFilter: ActiveCategoryFilter,
-            TierFilter: SelectedTierOption.Mode,
-            MinAgeDays: SelectedAgeOption.MinDays,
-            IncludeProtected: ShowProtectedItems,
-            SortOrder: SelectedSortOption.Order);
+        PresentationBuildInput input = CapturePresentationSnapshot(includePreDeletePlanData: false);
+        PresentationBuildResult result = BuildPresentationCore(input, rebuildSegments: false, rebuildRows: true);
+        ApplyPresentationResult(result, rebuildSegments: false, useStreamingSelectionCounts: false);
+    }
 
-        IReadOnlyList<CleanupItem> filtered = ScanResultQuery.FilterAndSort(_allItems, options);
-        long scanTotal = Math.Max(1, filtered.Where(i => !i.IsProtected).Sum(StorageMetrics.SumEffectiveSize));
+    private PresentationBuildResult BuildPresentationCore(PresentationBuildInput input, bool rebuildSegments, bool rebuildRows)
+    {
+        int protectedCount = 0;
+        string summaryText = string.Empty;
+        var segments = new List<StorageSegmentViewModel>();
 
-        VisibleRows.Clear();
-
-        foreach (IGrouping<string, CleanupItem> group in filtered.GroupBy(
-                     i => string.IsNullOrWhiteSpace(i.Category) ? "Other" : i.Category,
-                     StringComparer.OrdinalIgnoreCase))
+        if (rebuildSegments)
         {
-            long groupTotal = group.Sum(StorageMetrics.SumEffectiveSize);
-            Brush brush = GetOrAssignCategoryBrush(group.Key);
-            bool catExpanded = !_collapsedCategories.Contains(group.Key);
+            var nonProtected = input.Items.Where(i => !i.IsProtected).ToArray();
+            protectedCount = input.Items.Count(i => i.IsProtected) +
+                             input.Items.Sum(i => i.Children.Count(c => c.IsProtected));
 
-            var headerRow = new ResultRowViewModel(
-                ResultRowKind.CategoryHeader,
-                group.Key,
-                brush,
-                categoryTotalBytes: groupTotal,
-                categoryItemCount: group.Count(),
-                categoryPercent: StorageMetrics.ComputePercent(groupTotal, scanTotal),
-                isExpanded: catExpanded)
+            ScanMetricsSummary summary = StorageMetrics.Summarize(nonProtected, input.DriveTotalBytes);
+            summaryText = $"Total: {StorageMetrics.FormatBytes(summary.TotalBytes)} · Safely reclaimable: {StorageMetrics.FormatBytes(summary.SafeReclaimableBytes)} · Caution: {StorageMetrics.FormatBytes(summary.CautionBytes)} · Protected: {protectedCount:N0}";
+
+            foreach (CategoryBreakdown cat in summary.Categories)
             {
-                IsHighlighted = !string.IsNullOrWhiteSpace(HoveredCategory) &&
-                                string.Equals(HoveredCategory, group.Key, StringComparison.OrdinalIgnoreCase)
-            };
-            VisibleRows.Add(headerRow);
+                Brush brush = GetOrAssignCategoryBrushFromMap(input.CategoryColors, cat.Category);
+                var seg = new StorageSegmentViewModel(
+                    cat.Category,
+                    cat.SizeBytes,
+                    cat.ItemCount,
+                    cat.PercentOfScan,
+                    cat.PercentOfDrive,
+                    brush)
+                {
+                    IsActiveFilter = string.Equals(input.ActiveCategoryFilter, cat.Category, StringComparison.OrdinalIgnoreCase),
+                    IsHovered = string.Equals(input.HoveredCategory, cat.Category, StringComparison.OrdinalIgnoreCase)
+                };
+                segments.Add(seg);
+            }
+        }
 
-            if (!catExpanded)
-                continue;
+        var rows = new List<ResultRowViewModel>();
+        if (rebuildRows)
+        {
+            IReadOnlyList<CleanupItem> filtered = ScanResultQuery.FilterAndSort(input.Items, input.FilterOptions);
+            long scanTotal = Math.Max(1, filtered.Where(i => !i.IsProtected).Sum(StorageMetrics.SumEffectiveSize));
 
-            foreach (CleanupItem item in group)
+            foreach (IGrouping<string, CleanupItem> group in filtered.GroupBy(
+                         i => string.IsNullOrWhiteSpace(i.Category) ? "Other" : i.Category,
+                         StringComparer.OrdinalIgnoreCase))
             {
-                bool itemSelected = IsItemOrAllChildrenSelected(item);
-                bool itemExpanded = _expandedItemPaths.Contains(item.Path);
-                double itemPct = StorageMetrics.ComputePercent(StorageMetrics.SumEffectiveSize(item), scanTotal);
+                long groupTotal = group.Sum(StorageMetrics.SumEffectiveSize);
+                Brush brush = GetOrAssignCategoryBrushFromMap(input.CategoryColors, group.Key);
+                bool catExpanded = !input.CollapsedCategories.Contains(group.Key);
 
-                var itemRow = new ResultRowViewModel(
-                    ResultRowKind.Item,
+                var headerRow = new ResultRowViewModel(
+                    ResultRowKind.CategoryHeader,
                     group.Key,
                     brush,
-                    item: item,
-                    parentRow: headerRow,
-                    scanPercent: itemPct,
-                    isSelected: itemSelected,
-                    isExpanded: itemExpanded,
-                    onSelectionChanged: HandleRowSelectionChanged)
+                    categoryTotalBytes: groupTotal,
+                    categoryItemCount: group.Count(),
+                    categoryPercent: StorageMetrics.ComputePercent(groupTotal, scanTotal),
+                    isExpanded: catExpanded)
                 {
-                    IsHighlighted = headerRow.IsHighlighted
+                    IsHighlighted = !string.IsNullOrWhiteSpace(input.HoveredCategory) &&
+                                    string.Equals(input.HoveredCategory, group.Key, StringComparison.OrdinalIgnoreCase)
                 };
-                VisibleRows.Add(itemRow);
+                rows.Add(headerRow);
 
-                if (itemExpanded && item.Children.Count > 0)
+                if (!catExpanded)
+                    continue;
+
+                foreach (CleanupItem item in group)
                 {
-                    foreach (CleanupItem child in item.Children)
+                    bool itemSelected = IsItemOrAllChildrenSelected(item, input.SelectedPaths);
+                    bool itemExpanded = input.ExpandedItemPaths.Contains(item.Path);
+                    double itemPct = StorageMetrics.ComputePercent(StorageMetrics.SumEffectiveSize(item), scanTotal);
+
+                    var itemRow = new ResultRowViewModel(
+                        ResultRowKind.Item,
+                        group.Key,
+                        brush,
+                        item: item,
+                        parentRow: headerRow,
+                        scanPercent: itemPct,
+                        isSelected: itemSelected,
+                        isExpanded: itemExpanded,
+                        onSelectionChanged: HandleRowSelectionChanged)
                     {
-                        bool childSelected = !child.IsProtected && (itemSelected && !item.IsContainerOnly || _selectedPaths.Contains(child.Path));
-                        double childPct = StorageMetrics.ComputePercent(StorageMetrics.SumEffectiveSize(child), scanTotal);
-                        var childRow = new ResultRowViewModel(
-                            ResultRowKind.ChildItem,
-                            group.Key,
-                            brush,
-                            item: child,
-                            parentRow: itemRow,
-                            scanPercent: childPct,
-                            isSelected: childSelected,
-                            isExpanded: false,
-                            onSelectionChanged: HandleRowSelectionChanged)
+                        IsHighlighted = headerRow.IsHighlighted
+                    };
+                    rows.Add(itemRow);
+
+                    if (itemExpanded && item.Children.Count > 0)
+                    {
+                        foreach (CleanupItem child in item.Children)
                         {
-                            IsHighlighted = headerRow.IsHighlighted
-                        };
-                        VisibleRows.Add(childRow);
+                            bool childSelected = !child.IsProtected && (itemSelected && !item.IsContainerOnly || input.SelectedPaths.Contains(child.Path));
+                            double childPct = StorageMetrics.ComputePercent(StorageMetrics.SumEffectiveSize(child), scanTotal);
+                            var childRow = new ResultRowViewModel(
+                                ResultRowKind.ChildItem,
+                                group.Key,
+                                brush,
+                                item: child,
+                                parentRow: itemRow,
+                                scanPercent: childPct,
+                                isSelected: childSelected,
+                                isExpanded: false,
+                                onSelectionChanged: HandleRowSelectionChanged)
+                            {
+                                IsHighlighted = headerRow.IsHighlighted
+                            };
+                            rows.Add(childRow);
+                        }
                     }
                 }
             }
         }
 
-        OnPropertyChanged(nameof(IsEmptyState));
+        PreDeletePlan? plan = input.SelectableByPathForPlan is not null
+            ? BuildPreDeletePlan(input.SelectedPaths, input.SelectableByPathForPlan)
+            : null;
+
+        return new PresentationBuildResult(protectedCount, summaryText, segments, rows, input.CategoryColors, plan);
     }
 
-    private bool IsItemOrAllChildrenSelected(CleanupItem item)
+    private bool IsItemOrAllChildrenSelected(CleanupItem item) =>
+        IsItemOrAllChildrenSelected(item, _selectedPaths);
+
+    private static bool IsItemOrAllChildrenSelected(CleanupItem item, HashSet<string> selectedPaths)
     {
         if (item.IsProtected)
             return false;
 
-        if (!item.IsContainerOnly && _selectedPaths.Contains(item.Path))
+        if (!item.IsContainerOnly && selectedPaths.Contains(item.Path))
             return true;
 
-        var selectableChildren = item.Children.Where(c => !c.IsProtected && !c.IsContainerOnly && !c.IsRecommendedKeep).ToArray();
-        return selectableChildren.Length > 0 && selectableChildren.All(c => _selectedPaths.Contains(c.Path));
+        int selectableCount = 0;
+        foreach (CleanupItem child in item.Children)
+        {
+            if (child.IsProtected || child.IsContainerOnly || child.IsRecommendedKeep)
+                continue;
+
+            selectableCount++;
+            if (!selectedPaths.Contains(child.Path))
+                return false;
+        }
+
+        return selectableCount > 0;
     }
 
     private void HandleRowSelectionChanged(ResultRowViewModel row, bool isSelected)
@@ -793,12 +941,21 @@ public sealed class ScanResultsViewModel : ViewModelBase
         SelectedBytes = plan.TotalBytes;
     }
 
-    private PreDeletePlan BuildCurrentPlan()
+    private PreDeletePlan BuildCurrentPlan() =>
+        BuildPreDeletePlan(_selectedPaths, _selectableByPath);
+
+    private static PreDeletePlan BuildPreDeletePlan(
+        HashSet<string> selectedPaths,
+        Dictionary<string, CleanupItem> selectableByPath)
     {
-        var items = _selectedPaths
-            .Select(p => _selectableByPath.TryGetValue(p, out CleanupItem? item) ? item : null)
-            .Where(i => i != null)!
-            .Cast<CleanupItem>();
+        var items = new List<CleanupItem>();
+        foreach (string path in selectedPaths)
+        {
+            if (selectableByPath.TryGetValue(path, out CleanupItem? item))
+            {
+                items.Add(item);
+            }
+        }
         return ScanResultQuery.BuildPreDeletePlan(items);
     }
 
@@ -823,20 +980,21 @@ public sealed class ScanResultsViewModel : ViewModelBase
             .Select(i => new SafeDeleteRequest(i.Path, i.Category, i.Tier, StorageMetrics.SumEffectiveSize(i)))
             .ToArray();
 
-        var progress = new Progress<SafeDeleteProgress>(p =>
+        var rawProgress = new Progress<SafeDeleteProgress>(p =>
         {
             ProgressPercent = StorageMetrics.ComputePercent(p.Completed, Math.Max(1, p.Total));
             ProgressText = isDryRun
                 ? $"[Dry run] {p.Completed:N0} / {p.Total:N0}: {p.CurrentPath}"
                 : $"Moving to Recycle Bin ({p.Completed:N0} / {p.Total:N0}): {p.CurrentPath}";
         });
+        var throttledProgress = new ThrottledProgress<SafeDeleteProgress>(rawProgress, TimeSpan.FromMilliseconds(100));
 
         try
         {
             SafeDeleteBatchResult? customResult = null;
             if (_activeScanner != null && CustomExecutionHandler != null)
             {
-                Task<SafeDeleteBatchResult>? customTask = CustomExecutionHandler(_activeScanner.Id, plan, isDryRun, progress, _deleteCts.Token);
+                Task<SafeDeleteBatchResult>? customTask = CustomExecutionHandler(_activeScanner.Id, plan, isDryRun, throttledProgress, _deleteCts.Token);
                 if (customTask != null)
                     customResult = await customTask;
             }
@@ -844,8 +1002,10 @@ public sealed class ScanResultsViewModel : ViewModelBase
             SafeDeleteBatchResult result = customResult ?? await _safeDeleter.DeleteBatchAsync(
                 requests,
                 new SafeDeleteOptions(DryRun: isDryRun),
-                progress,
+                throttledProgress,
                 _deleteCts.Token);
+
+            throttledProgress.Flush();
 
             if (!isDryRun)
             {
@@ -1002,15 +1162,38 @@ public sealed class ScanResultsViewModel : ViewModelBase
         _deleteCts?.Cancel();
     }
 
-    private Brush GetOrAssignCategoryBrush(string category)
+    private Brush GetOrAssignCategoryBrush(string category) =>
+        GetOrAssignCategoryBrushFromMap(_categoryColors, category);
+
+    private static Brush GetOrAssignCategoryBrushFromMap(Dictionary<string, Brush> colors, string category)
     {
-        if (!_categoryColors.TryGetValue(category, out Brush? brush))
+        if (!colors.TryGetValue(category, out Brush? brush))
         {
-            brush = SegmentPalette[_categoryColors.Count % SegmentPalette.Length];
-            _categoryColors[category] = brush;
+            brush = SegmentPalette[colors.Count % SegmentPalette.Length];
+            colors[category] = brush;
         }
         return brush;
     }
+
+    private sealed record PresentationBuildInput(
+        CleanupItem[] Items,
+        ScanFilterOptions FilterOptions,
+        HashSet<string> SelectedPaths,
+        HashSet<string> CollapsedCategories,
+        HashSet<string> ExpandedItemPaths,
+        Dictionary<string, Brush> CategoryColors,
+        string? HoveredCategory,
+        string? ActiveCategoryFilter,
+        long? DriveTotalBytes,
+        Dictionary<string, CleanupItem>? SelectableByPathForPlan);
+
+    private sealed record PresentationBuildResult(
+        int ProtectedCount,
+        string ScanSummaryText,
+        List<StorageSegmentViewModel> Segments,
+        List<ResultRowViewModel> Rows,
+        Dictionary<string, Brush> CategoryColors,
+        PreDeletePlan? Plan);
 
     private static long? ResolveDriveTotalBytes(ScanRequest request)
     {

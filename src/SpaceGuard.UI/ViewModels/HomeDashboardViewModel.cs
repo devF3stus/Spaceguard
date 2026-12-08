@@ -58,8 +58,9 @@ public sealed class HomeDashboardViewModel : ViewModelBase
     private readonly ILoggerService _logger;
     private readonly Func<string, Task> _launchScannerById;
     private readonly Action<string, string, bool, IEnumerable<CleanupItem>, bool> _openDrillDownItems;
+    private readonly DashboardRefreshCoordinator _refreshCoordinator;
+    private readonly Func<TimeSpan> _getCacheTtl;
 
-    private CancellationTokenSource? _refreshCts;
     private DriveInfoSummary? _selectedDrive;
     private bool _isRefreshing;
     private double _usedPercent;
@@ -68,7 +69,7 @@ public sealed class HomeDashboardViewModel : ViewModelBase
     private long _freeBytes;
     private long _totalBytes;
     private long _safeReclaimableBytes;
-    private string _lastScannedText = "Scanning drive breakdown…";
+    private string _lastScannedText = "Ready · click Refresh to analyze drive";
     private Geometry _ringArcGeometry = Geometry.Empty;
     private Brush _ringStrokeBrush = CreateBrush(88, 166, 255);
 
@@ -77,13 +78,17 @@ public sealed class HomeDashboardViewModel : ViewModelBase
         TierClassifier classifier,
         ILoggerService logger,
         Func<string, Task> launchScannerById,
-        Action<string, string, bool, IEnumerable<CleanupItem>, bool> openDrillDownItems)
+        Action<string, string, bool, IEnumerable<CleanupItem>, bool> openDrillDownItems,
+        DashboardRefreshCoordinator? refreshCoordinator = null,
+        Func<TimeSpan>? getCacheTtl = null)
     {
         _breakdownService = breakdownService ?? throw new ArgumentNullException(nameof(breakdownService));
         _classifier = classifier ?? throw new ArgumentNullException(nameof(classifier));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _launchScannerById = launchScannerById ?? throw new ArgumentNullException(nameof(launchScannerById));
         _openDrillDownItems = openDrillDownItems ?? throw new ArgumentNullException(nameof(openDrillDownItems));
+        _refreshCoordinator = refreshCoordinator ?? new DashboardRefreshCoordinator();
+        _getCacheTtl = getCacheTtl ?? (() => DashboardRefreshCoordinator.DefaultCacheTtl);
 
         RefreshCommand = new RelayCommand(async () => await RefreshSelectedDriveAsync());
         OpenReclaimableCommand = new RelayCommand(async () => await _launchScannerById("temp-files"));
@@ -93,6 +98,8 @@ public sealed class HomeDashboardViewModel : ViewModelBase
                 await OpenCategoryDrillDownAsync(row);
         });
     }
+
+    public DashboardRefreshCoordinator RefreshCoordinator => _refreshCoordinator;
 
     public ObservableCollection<DriveInfoSummary> FixedDrives { get; } = new();
     public ObservableCollection<DashboardCategoryRowViewModel> Categories { get; } = new();
@@ -210,52 +217,85 @@ public sealed class HomeDashboardViewModel : ViewModelBase
         DriveBreakdownSnapshot? cached = _breakdownService.LoadCached(drive.RootPath);
         if (cached != null)
         {
-            ApplySnapshot(cached, isRefreshingInBackground: true);
+            ApplySnapshot(cached, isRefreshingInBackground: false);
         }
 
-        _ = RefreshDriveInBackgroundAsync(drive.RootPath);
+        if (_refreshCoordinator.IsCacheFresh(cached, _getCacheTtl()))
+            return;
+
+        _ = RefreshDriveInBackgroundAsync(drive.RootPath, cached, isManual: false);
     }
 
     public Task RefreshSelectedDriveAsync()
     {
         return SelectedDrive == null
             ? Task.CompletedTask
-            : RefreshDriveInBackgroundAsync(SelectedDrive.RootPath);
+            : RefreshDriveInBackgroundAsync(SelectedDrive.RootPath, _breakdownService.LoadCached(SelectedDrive.RootPath), isManual: true);
     }
 
-    private async Task RefreshDriveInBackgroundAsync(string driveRoot)
+    private async Task RefreshDriveInBackgroundAsync(string driveRoot, DriveBreakdownSnapshot? cached, bool isManual)
     {
-        _refreshCts?.Cancel();
-        _refreshCts?.Dispose();
-        _refreshCts = new CancellationTokenSource();
-        CancellationToken ct = _refreshCts.Token;
-
-        IsRefreshing = true;
-        LastScannedText = $"Refreshing {driveRoot} breakdown…";
-
-        var progress = new Progress<string>(msg => LastScannedText = msg);
-
         try
         {
-            DriveBreakdownSnapshot snapshot = await _breakdownService.ScanDriveAsync(driveRoot, progress, ct);
-            if (!ct.IsCancellationRequested &&
+            bool completed = await _refreshCoordinator.RunBackgroundRefreshAsync(
+                isManual: isManual,
+                cachedSnapshot: cached,
+                cacheTtl: _getCacheTtl(),
+                scanAction: async ct =>
+                {
+                    IsRefreshing = true;
+                    LastScannedText = $"Refreshing {driveRoot} breakdown…";
+                    var progress = new Progress<string>(msg => LastScannedText = msg);
+
+                    try
+                    {
+                        DriveBreakdownSnapshot snapshot = await _breakdownService.ScanDriveAsync(
+                            driveRoot,
+                            progress,
+                            ct,
+                            priority: isManual ? ScanPriority.User : ScanPriority.Background);
+                        if (!ct.IsCancellationRequested &&
+                            SelectedDrive != null &&
+                            string.Equals(SelectedDrive.RootPath, driveRoot, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ApplySnapshot(snapshot, isRefreshingInBackground: false);
+                        }
+                    }
+                    finally
+                    {
+                        IsRefreshing = false;
+                    }
+                },
+                onWaitingIdle: () =>
+                {
+                    if (SelectedDrive != null && string.Equals(SelectedDrive.RootPath, driveRoot, StringComparison.OrdinalIgnoreCase))
+                    {
+                        LastScannedText = cached != null
+                            ? $"Cached {FormatAge(cached.ScannedAtUtc)} · refresh queued…"
+                            : $"Drive breakdown queued for {driveRoot}…";
+                    }
+                });
+
+            if (!completed &&
                 SelectedDrive != null &&
                 string.Equals(SelectedDrive.RootPath, driveRoot, StringComparison.OrdinalIgnoreCase))
             {
-                ApplySnapshot(snapshot, isRefreshingInBackground: false);
+                if (cached != null)
+                {
+                    ApplySnapshot(cached, isRefreshingInBackground: false);
+                }
+                else
+                {
+                    LastScannedText = _refreshCoordinator.IsExplicitScanActive
+                        ? "Dashboard refresh paused for active scan · click Refresh anytime"
+                        : "Breakdown not cached · click Refresh to analyze drive";
+                }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by another drive selection or manual refresh.
         }
         catch (Exception ex)
         {
             _logger.LogWarning($"Background drive breakdown failed for '{driveRoot}': {ex.Message}");
             LastScannedText = "Breakdown unavailable for this drive.";
-        }
-        finally
-        {
             IsRefreshing = false;
         }
     }

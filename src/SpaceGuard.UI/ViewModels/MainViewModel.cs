@@ -56,6 +56,8 @@ public class MainViewModel : ViewModelBase
     private readonly SafeDeleter _safeDeleter;
     private readonly ScannerRegistry _scannerRegistry;
     private readonly SettingsService _settingsService;
+    private readonly ScanScheduler _scanScheduler;
+    private readonly DashboardRefreshCoordinator _dashboardRefreshCoordinator;
     private SpaceGuardSettings _currentSettings;
     private CleanupCompletionViewModel? _cleanupCompletion;
     private UpdateRelease? _availableUpdate;
@@ -249,7 +251,8 @@ public class MainViewModel : ViewModelBase
         ScannerRegistry? scannerRegistry = null,
         DriveBreakdownService? driveBreakdownService = null,
         TierClassifier? tierClassifier = null,
-        SettingsService? settingsService = null)
+        SettingsService? settingsService = null,
+        ScanScheduler? scanScheduler = null)
     {
         _systemOperations = systemOperations;
         _featureRegistry = featureRegistry;
@@ -263,11 +266,13 @@ public class MainViewModel : ViewModelBase
         _scannerRegistry = scannerRegistry ?? new ScannerRegistry(Array.Empty<IScanner>());
         _settingsService = settingsService ?? new SettingsService();
         _currentSettings = _settingsService.Load();
+        _scanScheduler = scanScheduler ?? new ScanScheduler(_currentSettings.ScanResourceMode);
+        _scanScheduler.Mode = _currentSettings.ScanResourceMode;
         _settingsService.SyncExclusionsToGuard(_currentSettings, _safeDeleter.Guard);
         _isDryRun = _currentSettings.DefaultDryRun;
 
         var classifier = tierClassifier ?? new TierClassifier(_safeDeleter.Guard);
-        var breakdown = driveBreakdownService ?? new DriveBreakdownService(logger: logger);
+        var breakdown = driveBreakdownService ?? new DriveBreakdownService(logger: logger, scheduler: _scanScheduler);
 
         ScanResults = new ScanResultsViewModel(
             _safeDeleter,
@@ -305,6 +310,7 @@ public class MainViewModel : ViewModelBase
             updated =>
             {
                 _currentSettings = updated;
+                _scanScheduler.Mode = updated.ScanResourceMode;
                 OnPropertyChanged(nameof(IsStrictConfirmation));
             },
             returnHome: () => CurrentView = AppViewState.Welcome);
@@ -318,6 +324,7 @@ public class MainViewModel : ViewModelBase
             CurrentView = AppViewState.Settings;
         });
 
+        _dashboardRefreshCoordinator = new DashboardRefreshCoordinator();
         HomeDashboard = new HomeDashboardViewModel(
             breakdown,
             classifier,
@@ -329,7 +336,9 @@ public class MainViewModel : ViewModelBase
                 ScanResults.LoadItemsForReview(title, subtitle, showBanner, items, HomeDashboard?.SelectedDrive?.RootPath);
                 if (showProtected)
                     ScanResults.ShowProtectedItems = true;
-            });
+            },
+            refreshCoordinator: _dashboardRefreshCoordinator,
+            getCacheTtl: () => TimeSpan.FromMinutes(_currentSettings.DashboardCacheTtlMinutes));
 
         RunScannerCommand = new RelayCommand(async param =>
         {
@@ -439,14 +448,17 @@ public class MainViewModel : ViewModelBase
     {
         if (_scannerRegistry.TryGetById(scannerId, out IScanner? scanner) && scanner != null)
         {
-            CurrentView = AppViewState.ScanResults;
-            var req = new ScanRequest
+            using (_dashboardRefreshCoordinator.BeginExplicitScanScope())
             {
-                StaleProjectDays = _currentSettings.StaleProjectDays,
-                OldInstallerDays = _currentSettings.OldInstallerDays
-            };
-            await ScanResults.RunScanAsync(scanner, req);
-            return true;
+                CurrentView = AppViewState.ScanResults;
+                var req = new ScanRequest
+                {
+                    StaleProjectDays = _currentSettings.StaleProjectDays,
+                    OldInstallerDays = _currentSettings.OldInstallerDays
+                };
+                await ScanResults.RunScanAsync(scanner, req);
+                return true;
+            }
         }
         return false;
     }
@@ -459,54 +471,57 @@ public class MainViewModel : ViewModelBase
 
     private async Task StartCleanupScanAsync(CleanupLevel level)
     {
-        _activeCleanupLevel = level;
-        CleanupReviewTitle = level == CleanupLevel.Deep ? "Review deep cleanup candidates" : "Review temporary files and caches";
-        OnPropertyChanged(nameof(CleanupReviewTitle));
-        CleanupActionTitle = level == CleanupLevel.Deep ? "Scanning deep cleanup locations..." : "Checking supported cleanup locations...";
-        OnPropertyChanged(nameof(CleanupActionTitle));
-        CurrentView = AppViewState.CleanupScanning;
-        StatusText = level == CleanupLevel.Deep ? "Scanning medium and deep cleanup locations..." : "Scanning known temporary and cache folders...";
-        CleanupCategories.Clear();
-        _cleanupCancellation?.Dispose();
-        _cleanupCancellation = new CancellationTokenSource();
-        try
+        using (_dashboardRefreshCoordinator.BeginExplicitScanScope())
         {
-            var progress = new Progress<string>(message => StatusText = message);
-            var result = level == CleanupLevel.Deep
-                ? await _cleanupEngine.ScanDeepAsync(progress, _cleanupCancellation.Token)
-                : await _cleanupEngine.ScanAsync(progress, _cleanupCancellation.Token);
-            foreach (var group in result.Targets.GroupBy(target => target.Category))
-            {
-                var category = new CleanupCategoryViewModel(group.Key);
-                foreach (var target in group)
-                {
-                    var item = new CleanupItemViewModel(target);
-                    item.PropertyChanged += (_, _) => UpdateCleanupSelectionSummary();
-                    category.Items.Add(item);
-                }
-                CleanupCategories.Add(category);
-            }
-            CleanupSummary = $"Found {result.Targets.Count:N0} cleanup locations with about {FormatBytes(result.TotalBytes)} across {result.TotalFiles:N0} files.";
-            OnPropertyChanged(nameof(CleanupSummary));
-            UpdateCleanupSelectionSummary();
-            CurrentView = AppViewState.CleanupResults;
-            StatusText = result.Targets.Count == 0 ? "No files were found in the supported cleanup locations." : CleanupSummary;
-        }
-        catch (OperationCanceledException)
-        {
-            CurrentView = AppViewState.Welcome;
-            StatusText = "Cleanup scan canceled.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError("Cleanup scan failed", ex);
-            CurrentView = AppViewState.Welcome;
-            StatusText = $"Cleanup scan failed: {ex.Message}";
-        }
-        finally
-        {
+            _activeCleanupLevel = level;
+            CleanupReviewTitle = level == CleanupLevel.Deep ? "Review deep cleanup candidates" : "Review temporary files and caches";
+            OnPropertyChanged(nameof(CleanupReviewTitle));
+            CleanupActionTitle = level == CleanupLevel.Deep ? "Scanning deep cleanup locations..." : "Checking supported cleanup locations...";
+            OnPropertyChanged(nameof(CleanupActionTitle));
+            CurrentView = AppViewState.CleanupScanning;
+            StatusText = level == CleanupLevel.Deep ? "Scanning medium and deep cleanup locations..." : "Scanning known temporary and cache folders...";
+            CleanupCategories.Clear();
             _cleanupCancellation?.Dispose();
-            _cleanupCancellation = null;
+            _cleanupCancellation = new CancellationTokenSource();
+            try
+            {
+                var progress = new Progress<string>(message => StatusText = message);
+                var result = level == CleanupLevel.Deep
+                    ? await _cleanupEngine.ScanDeepAsync(progress, _cleanupCancellation.Token)
+                    : await _cleanupEngine.ScanAsync(progress, _cleanupCancellation.Token);
+                foreach (var group in result.Targets.GroupBy(target => target.Category))
+                {
+                    var category = new CleanupCategoryViewModel(group.Key);
+                    foreach (var target in group)
+                    {
+                        var item = new CleanupItemViewModel(target);
+                        item.PropertyChanged += (_, _) => UpdateCleanupSelectionSummary();
+                        category.Items.Add(item);
+                    }
+                    CleanupCategories.Add(category);
+                }
+                CleanupSummary = $"Found {result.Targets.Count:N0} cleanup locations with about {FormatBytes(result.TotalBytes)} across {result.TotalFiles:N0} files.";
+                OnPropertyChanged(nameof(CleanupSummary));
+                UpdateCleanupSelectionSummary();
+                CurrentView = AppViewState.CleanupResults;
+                StatusText = result.Targets.Count == 0 ? "No files were found in the supported cleanup locations." : CleanupSummary;
+            }
+            catch (OperationCanceledException)
+            {
+                CurrentView = AppViewState.Welcome;
+                StatusText = "Cleanup scan canceled.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Cleanup scan failed", ex);
+                CurrentView = AppViewState.Welcome;
+                StatusText = $"Cleanup scan failed: {ex.Message}";
+            }
+            finally
+            {
+                _cleanupCancellation?.Dispose();
+                _cleanupCancellation = null;
+            }
         }
     }
 
@@ -615,55 +630,58 @@ public class MainViewModel : ViewModelBase
             return;
         }
 
-        if (_scannerRegistry.TryGetById("duplicates", out IScanner? dupScanner) && dupScanner != null)
+        using (_dashboardRefreshCoordinator.BeginExplicitScanScope())
         {
-            CurrentView = AppViewState.ScanResults;
-            await ScanResults.RunScanAsync(dupScanner, new ScanRequest { TargetRoots = roots });
-            return;
-        }
-
-        DuplicateCategories.Clear();
-        DuplicateResultSummary = "Scanning selected folders for exact duplicate files...";
-        OnPropertyChanged(nameof(DuplicateResultSummary));
-        CurrentView = AppViewState.DuplicateScanning;
-        StatusText = "Indexing files...";
-        _duplicateCancellation?.Dispose();
-        _duplicateCancellation = new CancellationTokenSource();
-        try
-        {
-            var progress = new Progress<string>(message => StatusText = message);
-            var result = await _duplicateScanner.ScanAsync(roots, progress, _duplicateCancellation.Token);
-            foreach (var categoryGroup in result.Groups.GroupBy(group => group.Category))
+            if (_scannerRegistry.TryGetById("duplicates", out IScanner? dupScanner) && dupScanner != null)
             {
-                var category = new DuplicateCategoryViewModel(categoryGroup.Key);
-                foreach (var group in categoryGroup) category.Groups.Add(new DuplicateGroupViewModel(group));
-                DuplicateCategories.Add(category);
+                CurrentView = AppViewState.ScanResults;
+                await ScanResults.RunScanAsync(dupScanner, new ScanRequest { TargetRoots = roots });
+                return;
             }
 
-            DuplicateResultSummary = result.DuplicateGroups == 0
-                ? $"Scanned {result.FilesScanned:N0} files. No exact duplicate groups were found."
-                : $"Found {result.DuplicateGroups:N0} exact duplicate groups among {result.FilesScanned:N0} files. Potential duplicate data: {FormatBytes(result.PotentialDuplicateBytes)}.";
-            if (result.UnreadableFilesSkipped > 0)
-                DuplicateResultSummary += $" {result.UnreadableFilesSkipped:N0} unreadable files were skipped.";
+            DuplicateCategories.Clear();
+            DuplicateResultSummary = "Scanning selected folders for exact duplicate files...";
             OnPropertyChanged(nameof(DuplicateResultSummary));
-            CurrentView = AppViewState.DuplicateResults;
-            StatusText = "Exact duplicate analysis finished. No files were changed.";
-        }
-        catch (OperationCanceledException)
-        {
-            CurrentView = AppViewState.DuplicateSetup;
-            StatusText = "Duplicate scan canceled. No files were changed.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError("Duplicate scan failed", ex);
-            CurrentView = AppViewState.DuplicateSetup;
-            StatusText = $"Duplicate scan failed: {ex.Message}";
-        }
-        finally
-        {
+            CurrentView = AppViewState.DuplicateScanning;
+            StatusText = "Indexing files...";
             _duplicateCancellation?.Dispose();
-            _duplicateCancellation = null;
+            _duplicateCancellation = new CancellationTokenSource();
+            try
+            {
+                var progress = new Progress<string>(message => StatusText = message);
+                var result = await _duplicateScanner.ScanAsync(roots, progress, _duplicateCancellation.Token);
+                foreach (var categoryGroup in result.Groups.GroupBy(group => group.Category))
+                {
+                    var category = new DuplicateCategoryViewModel(categoryGroup.Key);
+                    foreach (var group in categoryGroup) category.Groups.Add(new DuplicateGroupViewModel(group));
+                    DuplicateCategories.Add(category);
+                }
+
+                DuplicateResultSummary = result.DuplicateGroups == 0
+                    ? $"Scanned {result.FilesScanned:N0} files. No exact duplicate groups were found."
+                    : $"Found {result.DuplicateGroups:N0} exact duplicate groups among {result.FilesScanned:N0} files. Potential duplicate data: {FormatBytes(result.PotentialDuplicateBytes)}.";
+                if (result.UnreadableFilesSkipped > 0)
+                    DuplicateResultSummary += $" {result.UnreadableFilesSkipped:N0} unreadable files were skipped.";
+                OnPropertyChanged(nameof(DuplicateResultSummary));
+                CurrentView = AppViewState.DuplicateResults;
+                StatusText = "Exact duplicate analysis finished. No files were changed.";
+            }
+            catch (OperationCanceledException)
+            {
+                CurrentView = AppViewState.DuplicateSetup;
+                StatusText = "Duplicate scan canceled. No files were changed.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Duplicate scan failed", ex);
+                CurrentView = AppViewState.DuplicateSetup;
+                StatusText = $"Duplicate scan failed: {ex.Message}";
+            }
+            finally
+            {
+                _duplicateCancellation?.Dispose();
+                _duplicateCancellation = null;
+            }
         }
     }
 
@@ -696,107 +714,113 @@ public class MainViewModel : ViewModelBase
             return;
         }
 
-        if (_scannerRegistry.TryGetById("storage", out IScanner? storageScanner) && storageScanner != null)
+        using (_dashboardRefreshCoordinator.BeginExplicitScanScope())
         {
-            CurrentView = AppViewState.ScanResults;
-            await ScanResults.RunScanAsync(storageScanner, new ScanRequest { TargetRoots = roots });
-            return;
-        }
+            if (_scannerRegistry.TryGetById("storage", out IScanner? storageScanner) && storageScanner != null)
+            {
+                CurrentView = AppViewState.ScanResults;
+                await ScanResults.RunScanAsync(storageScanner, new ScanRequest { TargetRoots = roots });
+                return;
+            }
 
-        LargestFolders.Clear();
-        LargestFiles.Clear();
-        StorageResultSummary = "Analyzing selected folders...";
-        OnPropertyChanged(nameof(StorageResultSummary));
-        CurrentView = AppViewState.StorageScanning;
-        StatusText = "Indexing selected folders...";
-        _storageCancellation?.Dispose();
-        _storageCancellation = new CancellationTokenSource();
-        try
-        {
-            var progress = new Progress<string>(message => StatusText = message);
-            var result = await _storageAnalyzer.AnalyzeAsync(roots, progress, _storageCancellation.Token);
-            foreach (var folder in result.LargestFolders) LargestFolders.Add(new StorageEntryViewModel(folder, isFile: false));
-            foreach (var file in result.LargestFiles) LargestFiles.Add(new StorageEntryViewModel(file, isFile: true));
-            StorageResultSummary = $"Analyzed {result.FilesScanned:N0} files in {result.Roots.Count:N0} folders. Total size: {FormatBytes(result.TotalBytes)}. Showing the 100 largest entries in each list.";
+            LargestFolders.Clear();
+            LargestFiles.Clear();
+            StorageResultSummary = "Analyzing selected folders...";
             OnPropertyChanged(nameof(StorageResultSummary));
-            CurrentView = AppViewState.StorageResults;
-            StatusText = "Storage analysis finished. No files were changed.";
-        }
-        catch (OperationCanceledException)
-        {
-            CurrentView = AppViewState.StorageSetup;
-            StatusText = "Storage analysis canceled. No files were changed.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError("Storage analysis failed", ex);
-            CurrentView = AppViewState.StorageSetup;
-            StatusText = $"Storage analysis failed: {ex.Message}";
-        }
-        finally
-        {
+            CurrentView = AppViewState.StorageScanning;
+            StatusText = "Indexing selected folders...";
             _storageCancellation?.Dispose();
-            _storageCancellation = null;
+            _storageCancellation = new CancellationTokenSource();
+            try
+            {
+                var progress = new Progress<string>(message => StatusText = message);
+                var result = await _storageAnalyzer.AnalyzeAsync(roots, progress, _storageCancellation.Token);
+                foreach (var folder in result.LargestFolders) LargestFolders.Add(new StorageEntryViewModel(folder, isFile: false));
+                foreach (var file in result.LargestFiles) LargestFiles.Add(new StorageEntryViewModel(file, isFile: true));
+                StorageResultSummary = $"Analyzed {result.FilesScanned:N0} files in {result.Roots.Count:N0} folders. Total size: {FormatBytes(result.TotalBytes)}. Showing the 100 largest entries in each list.";
+                OnPropertyChanged(nameof(StorageResultSummary));
+                CurrentView = AppViewState.StorageResults;
+                StatusText = "Storage analysis finished. No files were changed.";
+            }
+            catch (OperationCanceledException)
+            {
+                CurrentView = AppViewState.StorageSetup;
+                StatusText = "Storage analysis canceled. No files were changed.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Storage analysis failed", ex);
+                CurrentView = AppViewState.StorageSetup;
+                StatusText = $"Storage analysis failed: {ex.Message}";
+            }
+            finally
+            {
+                _storageCancellation?.Dispose();
+                _storageCancellation = null;
+            }
         }
     }
 
     public async Task StartScanAsync()
     {
-        if (_scannerRegistry.TryGetById("cold-turkey", out IScanner? ctScanner) && ctScanner != null)
+        using (_dashboardRefreshCoordinator.BeginExplicitScanScope())
         {
-            CurrentView = AppViewState.ScanResults;
-            await ScanResults.RunScanAsync(ctScanner, new ScanRequest { IncludeProtectedItems = true });
-            return;
-        }
-
-        CurrentView = AppViewState.Scanning;
-        StatusText = "Scanning PC for Cold Turkey Blocker components...";
-        Components.Clear();
-        EligibleComponents.Clear();
-        EligibleComponentGroups.Clear();
-
-        var progress = new Progress<string>(msg => StatusText = msg);
-
-        try
-        {
-            var result = await SelectedFeature.ScanAsync(progress);
-            DetectionResult = result;
-
-            foreach (var comp in result.Components)
+            if (_scannerRegistry.TryGetById("cold-turkey", out IScanner? ctScanner) && ctScanner != null)
             {
-                var vm = new ComponentViewModel(comp);
-                Components.Add(vm);
-                if (vm.IsEligibleForRemoval)
-                {
-                    EligibleComponents.Add(vm);
-                    vm.PropertyChanged += (_, args) =>
-                    {
-                        if (args.PropertyName == nameof(ComponentViewModel.IsSelected))
-                            UpdateEligibleSelectionSummary();
-                    };
-
-                    var group = EligibleComponentGroups.FirstOrDefault(candidate => candidate.Name == vm.TypeDisplayName);
-                    if (group == null)
-                    {
-                        group = new ComponentGroupViewModel(vm.TypeDisplayName);
-                        EligibleComponentGroups.Add(group);
-                    }
-                    group.Items.Add(vm);
-                }
+                CurrentView = AppViewState.ScanResults;
+                await ScanResults.RunScanAsync(ctScanner, new ScanRequest { IncludeProtectedItems = true });
+                return;
             }
 
-            UpdateEligibleSelectionSummary();
-            _currentPlan = SelectedFeature.CreatePlan(result);
-            CurrentView = AppViewState.Results;
-            StatusText = HasEligibleItems
-                ? $"Found {EligibleCount} verified Cold Turkey components ready for removal."
-                : "No Cold Turkey Blocker installation or components detected.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError("Scan failed", ex);
-            StatusText = $"Scan failed: {ex.Message}";
-            CurrentView = AppViewState.Welcome;
+            CurrentView = AppViewState.Scanning;
+            StatusText = "Scanning PC for Cold Turkey Blocker components...";
+            Components.Clear();
+            EligibleComponents.Clear();
+            EligibleComponentGroups.Clear();
+
+            var progress = new Progress<string>(msg => StatusText = msg);
+
+            try
+            {
+                var result = await SelectedFeature.ScanAsync(progress);
+                DetectionResult = result;
+
+                foreach (var comp in result.Components)
+                {
+                    var vm = new ComponentViewModel(comp);
+                    Components.Add(vm);
+                    if (vm.IsEligibleForRemoval)
+                    {
+                        EligibleComponents.Add(vm);
+                        vm.PropertyChanged += (_, args) =>
+                        {
+                            if (args.PropertyName == nameof(ComponentViewModel.IsSelected))
+                                UpdateEligibleSelectionSummary();
+                        };
+
+                        var group = EligibleComponentGroups.FirstOrDefault(candidate => candidate.Name == vm.TypeDisplayName);
+                        if (group == null)
+                        {
+                            group = new ComponentGroupViewModel(vm.TypeDisplayName);
+                            EligibleComponentGroups.Add(group);
+                        }
+                        group.Items.Add(vm);
+                    }
+                }
+
+                UpdateEligibleSelectionSummary();
+                _currentPlan = SelectedFeature.CreatePlan(result);
+                CurrentView = AppViewState.Results;
+                StatusText = HasEligibleItems
+                    ? $"Found {EligibleCount} verified Cold Turkey components ready for removal."
+                    : "No Cold Turkey Blocker installation or components detected.";
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Scan failed", ex);
+                StatusText = $"Scan failed: {ex.Message}";
+                CurrentView = AppViewState.Welcome;
+            }
         }
     }
 

@@ -22,33 +22,99 @@ public sealed class DriveBreakdownService
     private const int RecallOnOpenAttribute = 0x00040000;
     private const int TopPathsPerCategory = 25;
 
+    private sealed class TopFoldersTracker
+    {
+        private static readonly IComparer<(long Bytes, string Path)> MinHeapComparer =
+            Comparer<(long Bytes, string Path)>.Create((a, b) =>
+            {
+                int cmp = a.Bytes.CompareTo(b.Bytes);
+                return cmp != 0 ? cmp : string.Compare(b.Path, a.Path, StringComparison.OrdinalIgnoreCase);
+            });
+
+        private readonly int _capacity;
+        private readonly PriorityQueue<(string Path, long Bytes), (long Bytes, string Path)> _heap;
+
+        public TopFoldersTracker(int capacity)
+        {
+            _capacity = capacity;
+            _heap = new PriorityQueue<(string Path, long Bytes), (long Bytes, string Path)>(capacity + 1, MinHeapComparer);
+        }
+
+        public void Add(string path, long bytes)
+        {
+            if (bytes <= 0 || _capacity <= 0)
+                return;
+
+            if (_heap.Count < _capacity)
+            {
+                _heap.Enqueue((path, bytes), (bytes, path));
+                return;
+            }
+
+            if (_heap.TryPeek(out _, out (long Bytes, string Path) worst) &&
+                (bytes > worst.Bytes || (bytes == worst.Bytes && string.Compare(path, worst.Path, StringComparison.OrdinalIgnoreCase) < 0)))
+            {
+                _heap.Dequeue();
+                _heap.Enqueue((path, bytes), (bytes, path));
+            }
+        }
+
+        public IEnumerable<(string Path, long Bytes)> Drain()
+        {
+            while (_heap.TryDequeue(out (string Path, long Bytes) item, out _))
+                yield return item;
+        }
+    }
+
     private sealed class CategoryAccumulator
     {
         public long Bytes;
         public long Files;
-        public readonly Dictionary<string, long> FolderBytes = new(StringComparer.OrdinalIgnoreCase);
+        public readonly TopFoldersTracker TopFolders = new(TopPathsPerCategory);
     }
 
     private sealed class ThreadLocalAccumulator
     {
-        public readonly Dictionary<string, CategoryAccumulator> Categories = new(StringComparer.OrdinalIgnoreCase);
+        public readonly CategoryAccumulator[] Categories;
         public long SafeReclaimableBytes;
+
+        public ThreadLocalAccumulator()
+        {
+            Categories = new CategoryAccumulator[DashboardCategories.Ordered.Count];
+            for (int i = 0; i < Categories.Length; i++)
+                Categories[i] = new CategoryAccumulator();
+        }
     }
+
+    private static int GetCategoryIndex(string category) => category switch
+    {
+        DashboardCategories.WindowsAndSystem => 0,
+        DashboardCategories.AppsAndPrograms => 1,
+        DashboardCategories.DeveloperFiles => 2,
+        DashboardCategories.Photos => 3,
+        DashboardCategories.Videos => 4,
+        DashboardCategories.Audio => 5,
+        DashboardCategories.Documents => 6,
+        DashboardCategories.DownloadsAndInstallers => 7,
+        DashboardCategories.TempAndCaches => 8,
+        _ => 9
+    };
 
     private readonly DashboardCategoryClassifier _classifier;
     private readonly DashboardCacheStore _cacheStore;
     private readonly ILoggerService _logger;
-    private readonly int _maxParallelism;
+    private readonly ScanScheduler _scheduler;
 
     public DriveBreakdownService(
         DashboardCategoryClassifier? classifier = null,
         DashboardCacheStore? cacheStore = null,
-        ILoggerService? logger = null)
+        ILoggerService? logger = null,
+        ScanScheduler? scheduler = null)
     {
         _classifier = classifier ?? new DashboardCategoryClassifier();
         _cacheStore = cacheStore ?? new DashboardCacheStore();
         _logger = logger ?? new NullLogger();
-        _maxParallelism = Math.Clamp(Environment.ProcessorCount, 2, 6);
+        _scheduler = scheduler ?? ScanScheduler.Default;
     }
 
     public IReadOnlyList<DriveInfoSummary> GetFixedDrives()
@@ -90,145 +156,212 @@ public sealed class DriveBreakdownService
     public async Task<DriveBreakdownSnapshot> ScanDriveAsync(
         string driveRoot,
         IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ScanPriority priority = ScanPriority.Background)
     {
         string normalizedRoot = Path.GetPathRoot(driveRoot) ?? driveRoot;
         if (!normalizedRoot.EndsWith('\\'))
             normalizedRoot += "\\";
 
-        return await Task.Run(() =>
+        var sw = Stopwatch.StartNew();
+        var driveInfo = new DriveInfo(normalizedRoot);
+        long totalBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.TotalSize) : 0;
+        long freeBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.AvailableFreeSpace) : 0;
+        long usedBytes = Math.Max(0, totalBytes - freeBytes);
+        string label = driveInfo.IsReady ? driveInfo.VolumeLabel : string.Empty;
+
+        progress?.Report($"Reading MFT index for {normalizedRoot}…");
+        IReadOnlyList<string>? mftDirs = await _scheduler.RunWorkItemAsync(
+            normalizedRoot,
+            priority,
+            () => NtfsMftDirectoryIndex.TryEnumerateDirectories(normalizedRoot, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
+        string method;
+        var accumulators = new ConcurrentBag<ThreadLocalAccumulator>();
+        int processedDirs = 0;
+
+        if (mftDirs is { Count: > 0 })
         {
-            var sw = Stopwatch.StartNew();
-            var driveInfo = new DriveInfo(normalizedRoot);
-            long totalBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.TotalSize) : 0;
-            long freeBytes = driveInfo.IsReady ? Math.Max(0, driveInfo.AvailableFreeSpace) : 0;
-            long usedBytes = Math.Max(0, totalBytes - freeBytes);
-            string label = driveInfo.IsReady ? driveInfo.VolumeLabel : string.Empty;
+            method = "NTFS MFT";
+            progress?.Report($"Scanning {mftDirs.Count:N0} NTFS directories on {normalizedRoot}…");
 
-            progress?.Report($"Reading MFT index for {normalizedRoot}…");
-            IReadOnlyList<string>? mftDirs = NtfsMftDirectoryIndex.TryEnumerateDirectories(normalizedRoot, cancellationToken);
-
-            string method;
-            ThreadLocal<ThreadLocalAccumulator> tls = new(() => new ThreadLocalAccumulator(), trackAllValues: true);
-            int processedDirs = 0;
-
-            if (mftDirs is { Count: > 0 })
+            const int mftBatchSize = 256;
+            var batchQueue = new ConcurrentQueue<ArraySegment<string>>();
+            string[] mftArray = mftDirs as string[] ?? mftDirs.ToArray();
+            for (int i = 0; i < mftArray.Length; i += mftBatchSize)
             {
-                method = "NTFS MFT";
-                progress?.Report($"Scanning {mftDirs.Count:N0} NTFS directories on {normalizedRoot}…");
+                int count = Math.Min(mftBatchSize, mftArray.Length - i);
+                batchQueue.Enqueue(new ArraySegment<string>(mftArray, i, count));
+            }
 
-                Parallel.ForEach(
-                    mftDirs,
-                    new ParallelOptions { MaxDegreeOfParallelism = _maxParallelism, CancellationToken = cancellationToken },
-                    dir =>
+            int workerCount = _scheduler.GetConcurrencyLimit(normalizedRoot, priority);
+            var workerTasks = Enumerable.Range(0, workerCount).Select(async _ =>
+            {
+                var acc = new ThreadLocalAccumulator();
+                accumulators.Add(acc);
+
+                while (batchQueue.TryDequeue(out ArraySegment<string> batch))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await _scheduler.RunWorkItemAsync(normalizedRoot, priority, () =>
                     {
-                        ScanImmediateFiles(dir, tls.Value!);
-                        int count = Interlocked.Increment(ref processedDirs);
-                        if (count % 4000 == 0)
-                            progress?.Report($"Analyzing {normalizedRoot} ({count:N0} / {mftDirs.Count:N0} folders)…");
-                    });
-            }
-            else
-            {
-                method = "Parallel Enumeration";
-                progress?.Report($"Enumerating {normalizedRoot} (fallback mode)…");
-                EnumerateParallelFallback(normalizedRoot, tls, ref processedDirs, progress, cancellationToken);
-            }
+                        for (int idx = 0; idx < batch.Count; idx++)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            ScanImmediateFiles(batch[idx], acc);
+                            int count = Interlocked.Increment(ref processedDirs);
+                            if (count % 4000 == 0)
+                                progress?.Report($"Analyzing {normalizedRoot} ({count:N0} / {mftArray.Length:N0} folders)…");
+                        }
+                    }, cancellationToken).ConfigureAwait(false);
+                }
+            }).ToArray();
 
-            sw.Stop();
-            DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            await Task.WhenAll(workerTasks).ConfigureAwait(false);
+        }
+        else
+        {
+            method = "Parallel Enumeration";
+            progress?.Report($"Enumerating {normalizedRoot} (fallback mode)…");
+            await EnumerateParallelFallbackAsync(
                 normalizedRoot,
-                label,
-                totalBytes,
-                usedBytes,
-                freeBytes,
-                method,
-                sw.ElapsedMilliseconds,
-                tls.Values);
+                priority,
+                accumulators,
+                reportProgress: count => progress?.Report($"Scanning {normalizedRoot} ({count:N0} folders checked)…"),
+                cancellationToken).ConfigureAwait(false);
+        }
 
-            tls.Dispose();
-            _cacheStore.Save(snapshot);
-            _logger.LogInfo($"Dashboard breakdown for {normalizedRoot} finished via {method} in {sw.ElapsedMilliseconds} ms.");
-            return snapshot;
-        }, cancellationToken).ConfigureAwait(false);
+        sw.Stop();
+        DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            normalizedRoot,
+            label,
+            totalBytes,
+            usedBytes,
+            freeBytes,
+            method,
+            sw.ElapsedMilliseconds,
+            accumulators.ToArray());
+
+        _cacheStore.Save(snapshot);
+        _logger.LogInfo($"Dashboard breakdown for {normalizedRoot} finished via {method} in {sw.ElapsedMilliseconds} ms.");
+        return snapshot;
     }
 
     public async Task<DriveBreakdownSnapshot> ScanDirectoryAsSyntheticDriveAsync(
         string rootPath,
         long syntheticTotalBytes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ScanPriority priority = ScanPriority.User)
     {
-        return await Task.Run(() =>
-        {
-            var sw = Stopwatch.StartNew();
-            using var tls = new ThreadLocal<ThreadLocalAccumulator>(() => new ThreadLocalAccumulator(), trackAllValues: true);
-            int processedDirs = 0;
+        var sw = Stopwatch.StartNew();
+        var accumulators = new ConcurrentBag<ThreadLocalAccumulator>();
 
-            EnumerateParallelFallback(rootPath, tls, ref processedDirs, progress: null, cancellationToken);
-            sw.Stop();
+        await EnumerateParallelFallbackAsync(
+            rootPath,
+            priority,
+            accumulators,
+            reportProgress: null,
+            cancellationToken).ConfigureAwait(false);
 
-            long observedBytes = tls.Values.Sum(a => a.Categories.Values.Sum(c => c.Bytes));
-            long total = Math.Max(syntheticTotalBytes, observedBytes);
-            long used = observedBytes;
-            long free = Math.Max(0, total - used);
+        sw.Stop();
 
-            DriveBreakdownSnapshot snapshot = BuildSnapshot(
-                rootPath,
-                "Synthetic",
-                total,
-                used,
-                free,
-                "Parallel Enumeration",
-                sw.ElapsedMilliseconds,
-                tls.Values);
+        ThreadLocalAccumulator[] collected = accumulators.ToArray();
+        long observedBytes = collected.Sum(a => a.Categories.Sum(c => c.Bytes));
+        long total = Math.Max(syntheticTotalBytes, observedBytes);
+        long used = observedBytes;
+        long free = Math.Max(0, total - used);
 
-            _cacheStore.Save(snapshot);
-            return snapshot;
-        }, cancellationToken).ConfigureAwait(false);
+        DriveBreakdownSnapshot snapshot = BuildSnapshot(
+            rootPath,
+            "Synthetic",
+            total,
+            used,
+            free,
+            "Parallel Enumeration",
+            sw.ElapsedMilliseconds,
+            collected);
+
+        _cacheStore.Save(snapshot);
+        return snapshot;
     }
 
-    private void EnumerateParallelFallback(
+    private async Task EnumerateParallelFallbackAsync(
         string rootPath,
-        ThreadLocal<ThreadLocalAccumulator> tls,
-        ref int processedDirs,
-        IProgress<string>? progress,
+        ScanPriority priority,
+        ConcurrentBag<ThreadLocalAccumulator> accumulators,
+        Action<int>? reportProgress,
         CancellationToken cancellationToken)
     {
         if (!Directory.Exists(rootPath))
             return;
 
-        // Seed level-1 directories for bounded-parallel workers.
-        var rootSubdirs = new List<string>();
-        ScanDirectoryEntries(rootPath, tls.Value!, subdirsOut: rootSubdirs);
-        Interlocked.Increment(ref processedDirs);
+        var rootSubdirs = await _scheduler.RunWorkItemAsync(rootPath, priority, () =>
+        {
+            var acc = new ThreadLocalAccumulator();
+            accumulators.Add(acc);
+            var subdirs = new List<string>();
+            ScanDirectoryEntries(rootPath, acc, subdirs);
+            return subdirs;
+        }, cancellationToken).ConfigureAwait(false);
 
-        int count = 0;
-        Parallel.ForEach(
-            rootSubdirs,
-            new ParallelOptions { MaxDegreeOfParallelism = _maxParallelism, CancellationToken = cancellationToken },
-            topDir =>
+        if (rootSubdirs.Count == 0)
+            return;
+
+        var workQueue = new ConcurrentQueue<string>(rootSubdirs);
+        int processedCount = 1;
+        int workerCount = _scheduler.GetConcurrencyLimit(rootPath, priority);
+        const int maxDirsPerSlice = 128;
+
+        var workerTasks = Enumerable.Range(0, workerCount).Select(async _ =>
+        {
+            var acc = new ThreadLocalAccumulator();
+            accumulators.Add(acc);
+            var localStack = new Stack<string>();
+            var children = new List<string>(32);
+
+            while (true)
             {
-                var stack = new Stack<string>();
-                stack.Push(topDir);
-                ThreadLocalAccumulator acc = tls.Value!;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                while (stack.Count > 0)
+                if (localStack.Count == 0)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    string current = stack.Pop();
-                    var children = new List<string>();
-                    ScanDirectoryEntries(current, acc, children);
-
-                    foreach (string child in children)
-                        stack.Push(child);
-
-                    int localCount = Interlocked.Increment(ref count);
-                    if (localCount % 2000 == 0)
-                        progress?.Report($"Scanning {rootPath} ({localCount:N0} folders checked)…");
+                    if (!workQueue.TryDequeue(out string? nextDir))
+                        break;
+                    localStack.Push(nextDir);
                 }
-            });
 
-        Interlocked.Add(ref processedDirs, count);
+                await _scheduler.RunWorkItemAsync(rootPath, priority, () =>
+                {
+                    int sliceCount = 0;
+                    while (localStack.Count > 0 && sliceCount < maxDirsPerSlice)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        string current = localStack.Pop();
+                        children.Clear();
+                        ScanDirectoryEntries(current, acc, children);
+                        sliceCount++;
+
+                        foreach (string child in children)
+                            localStack.Push(child);
+
+                        int totalDone = Interlocked.Increment(ref processedCount);
+                        if (reportProgress != null && totalDone % 2000 == 0)
+                            reportProgress(totalDone);
+                    }
+
+                    // Spill half of overflow to shared queue if other workers may be idle.
+                    if (localStack.Count > 16 && workQueue.IsEmpty)
+                    {
+                        int spill = localStack.Count / 2;
+                        for (int s = 0; s < spill; s++)
+                            workQueue.Enqueue(localStack.Pop());
+                    }
+                }, cancellationToken).ConfigureAwait(false);
+            }
+        }).ToArray();
+
+        await Task.WhenAll(workerTasks).ConfigureAwait(false);
     }
 
     private void ScanImmediateFiles(string directoryPath, ThreadLocalAccumulator acc) =>
@@ -250,48 +383,100 @@ public sealed class DriveBreakdownService
 
         try
         {
-            do
+            DirectoryClassificationContext dirCtx = _classifier.ClassifyDirectory(directoryPath.AsSpan());
+            if (dirCtx.IsUniform)
             {
-                string name = data.cFileName;
-                if (string.IsNullOrEmpty(name) || name == "." || name == "..")
-                    continue;
+                long dirBytes = 0;
+                long dirFiles = 0;
 
-                uint attrs = data.dwFileAttributes;
-                if (IsReparseOrPlaceholder(attrs))
-                    continue;
-
-                bool isDir = (attrs & (uint)FileAttributes.Directory) != 0;
-                if (isDir)
+                do
                 {
-                    subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
-                    continue;
+                    string name = data.cFileName;
+                    if (string.IsNullOrEmpty(name) || name == "." || name == "..")
+                        continue;
+
+                    uint attrs = data.dwFileAttributes;
+                    if (IsReparseOrPlaceholder(attrs))
+                        continue;
+
+                    if ((attrs & (uint)FileAttributes.Directory) != 0)
+                    {
+                        subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
+                        continue;
+                    }
+
+                    long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+                    if (fileSize > 0)
+                        dirBytes = StorageMetrics.AddSaturated(dirBytes, fileSize);
+                    dirFiles++;
                 }
+                while (NativeMethods.FindNextFileW(handle, out data));
 
-                long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
-                if (fileSize < 0) fileSize = 0;
-
-                string fullPath = CombinePreservingRoot(directoryPath, name);
-                DashboardFileClassification classification = _classifier.ClassifyFile(fullPath, name);
-
-                if (!acc.Categories.TryGetValue(classification.Category, out CategoryAccumulator? cat))
+                if (dirFiles > 0)
                 {
-                    cat = new CategoryAccumulator();
-                    acc.Categories[classification.Category] = cat;
-                }
+                    int catIdx = GetCategoryIndex(dirCtx.UniformClassification.Category);
+                    CategoryAccumulator cat = acc.Categories[catIdx];
+                    cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, dirBytes);
+                    cat.Files += dirFiles;
 
-                cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, fileSize);
-                cat.Files++;
+                    if (dirCtx.UniformClassification.IsSafeReclaimable && dirBytes > 0)
+                        acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, dirBytes);
 
-                if (classification.IsSafeReclaimable)
-                    acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, fileSize);
-
-                if (fileSize > 0)
-                {
-                    cat.FolderBytes.TryGetValue(directoryPath, out long existing);
-                    cat.FolderBytes[directoryPath] = StorageMetrics.AddSaturated(existing, fileSize);
+                    if (dirBytes > 0)
+                        cat.TopFolders.Add(directoryPath, dirBytes);
                 }
             }
-            while (NativeMethods.FindNextFileW(handle, out data));
+            else
+            {
+                Span<long> catBytes = stackalloc long[10];
+                Span<long> catFiles = stackalloc long[10];
+                long dirSafeReclaimable = 0;
+
+                do
+                {
+                    string name = data.cFileName;
+                    if (string.IsNullOrEmpty(name) || name == "." || name == "..")
+                        continue;
+
+                    uint attrs = data.dwFileAttributes;
+                    if (IsReparseOrPlaceholder(attrs))
+                        continue;
+
+                    if ((attrs & (uint)FileAttributes.Directory) != 0)
+                    {
+                        subdirsOut?.Add(CombinePreservingRoot(directoryPath, name));
+                        continue;
+                    }
+
+                    long fileSize = ((long)data.nFileSizeHigh << 32) | data.nFileSizeLow;
+                    if (fileSize < 0) fileSize = 0;
+
+                    DashboardFileClassification classification = _classifier.ClassifyFileInDirectory(in dirCtx, name.AsSpan());
+                    int catIdx = GetCategoryIndex(classification.Category);
+                    catBytes[catIdx] = StorageMetrics.AddSaturated(catBytes[catIdx], fileSize);
+                    catFiles[catIdx]++;
+
+                    if (classification.IsSafeReclaimable && fileSize > 0)
+                        dirSafeReclaimable = StorageMetrics.AddSaturated(dirSafeReclaimable, fileSize);
+                }
+                while (NativeMethods.FindNextFileW(handle, out data));
+
+                if (dirSafeReclaimable > 0)
+                    acc.SafeReclaimableBytes = StorageMetrics.AddSaturated(acc.SafeReclaimableBytes, dirSafeReclaimable);
+
+                for (int i = 0; i < 10; i++)
+                {
+                    if (catFiles[i] == 0)
+                        continue;
+
+                    CategoryAccumulator cat = acc.Categories[i];
+                    cat.Bytes = StorageMetrics.AddSaturated(cat.Bytes, catBytes[i]);
+                    cat.Files += catFiles[i];
+
+                    if (catBytes[i] > 0)
+                        cat.TopFolders.Add(directoryPath, catBytes[i]);
+                }
+            }
         }
         finally
         {
@@ -309,9 +494,12 @@ public sealed class DriveBreakdownService
         long durationMs,
         IList<ThreadLocalAccumulator> threadAccumulators)
     {
-        var merged = new Dictionary<string, CategoryAccumulator>(StringComparer.OrdinalIgnoreCase);
-        foreach (string catName in DashboardCategories.Ordered)
-            merged[catName] = new CategoryAccumulator();
+        int count = DashboardCategories.Ordered.Count;
+        long[] mergedBytes = new long[count];
+        long[] mergedFiles = new long[count];
+        var mergedFolders = new Dictionary<string, long>[count];
+        for (int i = 0; i < count; i++)
+            mergedFolders[i] = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 
         long safeReclaimable = 0;
 
@@ -319,45 +507,45 @@ public sealed class DriveBreakdownService
         {
             safeReclaimable = StorageMetrics.AddSaturated(safeReclaimable, tl.SafeReclaimableBytes);
 
-            foreach (var (catName, acc) in tl.Categories)
+            for (int i = 0; i < count; i++)
             {
-                if (!merged.TryGetValue(catName, out CategoryAccumulator? target))
-                {
-                    target = new CategoryAccumulator();
-                    merged[catName] = target;
-                }
+                CategoryAccumulator acc = tl.Categories[i];
+                mergedBytes[i] = StorageMetrics.AddSaturated(mergedBytes[i], acc.Bytes);
+                mergedFiles[i] += acc.Files;
 
-                target.Bytes = StorageMetrics.AddSaturated(target.Bytes, acc.Bytes);
-                target.Files += acc.Files;
-
-                foreach (var (folder, bytes) in acc.FolderBytes)
+                foreach ((string path, long bytes) in acc.TopFolders.Drain())
                 {
-                    target.FolderBytes.TryGetValue(folder, out long cur);
-                    target.FolderBytes[folder] = StorageMetrics.AddSaturated(cur, bytes);
+                    mergedFolders[i].TryGetValue(path, out long cur);
+                    mergedFolders[i][path] = StorageMetrics.AddSaturated(cur, bytes);
                 }
             }
         }
 
-        long measuredUsedTotal = merged.Values.Sum(c => c.Bytes);
-        long denomUsed = usedBytes > 0 ? usedBytes : Math.Max(1, measuredUsedTotal);
+        long measuredUsedTotal = 0;
+        for (int i = 0; i < count; i++)
+            measuredUsedTotal = StorageMetrics.AddSaturated(measuredUsedTotal, mergedBytes[i]);
 
-        var categoryEntries = merged
-            .Select(kvp =>
-            {
-                var topPaths = kvp.Value.FolderBytes
-                    .OrderByDescending(f => f.Value)
-                    .Take(TopPathsPerCategory)
-                    .Select(f => new DashboardTopPath(f.Key, f.Value, IsDirectory: true))
-                    .ToArray();
+        var categoryEntries = new DashboardCategoryEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            string catName = DashboardCategories.Ordered[i];
+            var topPaths = mergedFolders[i]
+                .OrderByDescending(f => f.Value)
+                .ThenBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
+                .Take(TopPathsPerCategory)
+                .Select(f => new DashboardTopPath(f.Key, f.Value, IsDirectory: true))
+                .ToArray();
 
-                return new DashboardCategoryEntry(
-                    kvp.Key,
-                    kvp.Value.Bytes,
-                    kvp.Value.Files,
-                    StorageMetrics.ComputePercent(kvp.Value.Bytes, Math.Max(1, measuredUsedTotal)),
-                    totalBytes > 0 ? StorageMetrics.ComputePercent(kvp.Value.Bytes, totalBytes) : 0,
-                    topPaths);
-            })
+            categoryEntries[i] = new DashboardCategoryEntry(
+                catName,
+                mergedBytes[i],
+                mergedFiles[i],
+                StorageMetrics.ComputePercent(mergedBytes[i], Math.Max(1, measuredUsedTotal)),
+                totalBytes > 0 ? StorageMetrics.ComputePercent(mergedBytes[i], totalBytes) : 0,
+                topPaths);
+        }
+
+        var sortedEntries = categoryEntries
             .OrderByDescending(c => c.SizeBytes)
             .ThenBy(c => c.Category, StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -377,7 +565,7 @@ public sealed class DriveBreakdownService
             DateTime.UtcNow,
             method,
             durationMs,
-            categoryEntries);
+            sortedEntries);
     }
 
     private static bool IsReparseOrPlaceholder(uint attrs) =>
