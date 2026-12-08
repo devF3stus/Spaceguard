@@ -62,11 +62,12 @@ public sealed class DuplicateFileScanner : IScanner
 
         using IDisposable userScope = _scheduler.BeginUserScanScope();
         string driveHint = roots[0];
+        var throttledProgress = new ThrottledProgress<ScanProgress>(progress, TimeSpan.FromMilliseconds(100));
 
         int foldersChecked = 0;
         int filesEnumerated = 0;
 
-        progress?.Report(new ScanProgress { StatusText = "Stage 1/3: Indexing file sizes…" });
+        throttledProgress.Report(new ScanProgress { StatusText = "Stage 1/3: Indexing file sizes…" });
 
         var candidatesBySize = await _scheduler.RunWorkItemAsync(driveHint, ScanPriority.User, () =>
         {
@@ -118,7 +119,7 @@ public sealed class DuplicateFileScanner : IScanner
                         int fc = Interlocked.Increment(ref foldersChecked);
                         if (fc % 200 == 0)
                         {
-                            progress?.Report(new ScanProgress
+                            throttledProgress.Report(new ScanProgress
                             {
                                 StatusText = $"Stage 1/3: Indexed {filesEnumerated:N0} files…",
                                 FoldersChecked = fc
@@ -170,15 +171,12 @@ public sealed class DuplicateFileScanner : IScanner
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     stage2Done++;
-                    if (stage2Done % 25 == 0 || stage2Done == stage2Total)
+                    throttledProgress.Report(new ScanProgress
                     {
-                        progress?.Report(new ScanProgress
-                        {
-                            StatusText = $"Stage 2/3: Partial hash ({stage2Done:N0} / {stage2Total:N0})…",
-                            FoldersChecked = foldersChecked,
-                            PercentComplete = StorageMetrics.ComputePercent(stage2Done, Math.Max(1, stage2Total)) * 0.5
-                        });
-                    }
+                        StatusText = $"Stage 2/3: Partial hash ({stage2Done:N0} / {stage2Total:N0})…",
+                        FoldersChecked = foldersChecked,
+                        PercentComplete = StorageMetrics.ComputePercent(stage2Done, Math.Max(1, stage2Total)) * 0.5
+                    });
 
                     try
                     {
@@ -219,7 +217,7 @@ public sealed class DuplicateFileScanner : IScanner
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     stage3Done++;
-                    progress?.Report(new ScanProgress
+                    throttledProgress.Report(new ScanProgress
                     {
                         StatusText = $"Stage 3/3: Full SHA-256 ({stage3Done:N0} / {stage3Total:N0}): {Path.GetFileName(file.Path)}",
                         FoldersChecked = foldersChecked,
@@ -261,7 +259,7 @@ public sealed class DuplicateFileScanner : IScanner
             }
         }
 
-        progress?.Report(new ScanProgress
+        throttledProgress.ReportFinal(new ScanProgress
         {
             StatusText = $"Duplicate scan complete · {groupsFound:N0} group(s) found",
             FoldersChecked = foldersChecked,
